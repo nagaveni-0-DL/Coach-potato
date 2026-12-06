@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Couch Potato</h1>
+<nav aria-label="Project modules">
+    <ul>
+        <li><a href="{{ url_for('accounts.index') }}">Accounts and profiles</a></li>
+        <li><a href="{{ url_for('catalogue.index') }}">Movie catalogue</a></li>
+        <li><a href="{{ url_for('social.index') }}">Watch parties and subscriptions</a></li>
+        <li><a href="{{ url_for('activity.index') }}">Watchlist and viewing activity</a></li>
+    </ul>
+</nav>
+{% endblock %}
