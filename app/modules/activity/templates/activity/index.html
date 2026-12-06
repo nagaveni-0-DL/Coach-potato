@@ -4,5 +4,99 @@
 
 {% block content %}
 <h1>Watchlist and viewing activity</h1>
-<p>This module is under development.</p>
+<p><a href="{{ url_for('activity.recommendations') }}">View recommendations</a></p>
+<p><a href="{{ url_for('activity.statistics') }}">View statistics</a></p>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+        <ul aria-live="polite">
+            {% for category, message in messages %}
+                <li class="message message-{{ category }}">{{ message }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+{% endwith %}
+
+<section aria-labelledby="add-to-watchlist-heading">
+    <h2 id="add-to-watchlist-heading">Add a movie</h2>
+    {% if available_movies %}
+        <form method="post" action="{{ url_for('activity.add_watchlist') }}">
+            <label for="movie_id">Movie</label>
+            <select id="movie_id" name="movie_id" required>
+                {% for movie in available_movies %}
+                    <option value="{{ movie.id }}">
+                        {{ movie.title }}{% if movie.release_year %} ({{ movie.release_year }}){% endif %}
+                    </option>
+                {% endfor %}
+            </select>
+            <button type="submit">Add to watchlist</button>
+        </form>
+    {% else %}
+        <p>There are no active movies to add right now.</p>
+    {% endif %}
+</section>
+
+<section aria-labelledby="watchlist-heading">
+    <h2 id="watchlist-heading">Your watchlist</h2>
+    {% if watchlist %}
+        <ul>
+            {% for movie in watchlist %}
+                <li>
+                    <strong>{{ movie.title }}</strong>
+                    {% if movie.release_year %}({{ movie.release_year }}){% endif %}
+                    {% if not movie.is_active %}<span> — no longer active</span>{% endif %}
+                    <p>Status: <strong>{{ movie.completion_status }}</strong></p>
+                    <p>{{ movie.minutes_watched }} of {{ movie.runtime_minutes }} minutes watched.</p>
+                    <form method="post"
+                          action="{{ url_for('activity.update_progress', movie_id=movie.id) }}">
+                        <label for="minutes-watched-{{ movie.id }}">Viewing progress (minutes)</label>
+                        <input id="minutes-watched-{{ movie.id }}"
+                               name="minutes_watched"
+                               type="number"
+                               min="0"
+                               max="{{ movie.runtime_minutes }}"
+                               step="1"
+                               value="{{ movie.minutes_watched }}"
+                               required>
+                        <button type="submit">Save progress</button>
+                    </form>
+                    {% if movie.minutes_watched > 0 %}
+                        <form method="post"
+                              action="{{ url_for('activity.save_review', movie_id=movie.id) }}">
+                            <label for="rating-{{ movie.id }}">Your rating</label>
+                            <select id="rating-{{ movie.id }}" name="rating" required>
+                                <option value="">Choose a rating</option>
+                                {% for rating_value in range(1, 6) %}
+                                    <option value="{{ rating_value }}"
+                                            {% if movie.rating == rating_value %}selected{% endif %}>
+                                        {{ rating_value }} / 5
+                                    </option>
+                                {% endfor %}
+                            </select>
+                            <label for="review-text-{{ movie.id }}">Review (optional)</label>
+                            <textarea id="review-text-{{ movie.id }}"
+                                      name="review_text"
+                                      rows="3">{{ movie.review_text or "" }}</textarea>
+                            <button type="submit">
+                                {% if movie.rating %}Update rating and review{% else %}Save rating and review{% endif %}
+                            </button>
+                        </form>
+                    {% elif movie.rating %}
+                        <p>Your saved rating: {{ movie.rating }} / 5</p>
+                        {% if movie.review_text %}<p>{{ movie.review_text }}</p>{% endif %}
+                        <p>Resume watching to edit your rating or review.</p>
+                    {% else %}
+                        <p>Start watching to add a rating or review.</p>
+                    {% endif %}
+                    <form method="post"
+                          action="{{ url_for('activity.remove_watchlist', movie_id=movie.id) }}">
+                        <button type="submit">Remove</button>
+                    </form>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p>Your watchlist is empty. Add a movie above to get started.</p>
+    {% endif %}
+</section>
 {% endblock %}

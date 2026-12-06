@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}Movie recommendations | Couch Potato{% endblock %}
+
+{% block content %}
+<h1>Movie recommendations</h1>
+<p>
+    {% if recommendations and recommendations[0].has_favorite_genres %}
+        Movies are ranked by your favourite-genre matches, then by popularity.
+    {% else %}
+        Movies are ranked by popularity because you have not selected favourite genres.
+    {% endif %}
+</p>
+
+{% if recommendations %}
+    <ol>
+        {% for movie in recommendations %}
+            <li>
+                <h2>{{ movie.title }}{% if movie.release_year %} ({{ movie.release_year }}){% endif %}</h2>
+                {% if movie.synopsis %}<p>{{ movie.synopsis }}</p>{% endif %}
+                {% if movie.has_favorite_genres %}
+                    <p>Favourite genres matched: {{ movie.matching_genres }}</p>
+                {% endif %}
+                <p>Viewers with positive progress: {{ movie.popularity }}</p>
+            </li>
+        {% endfor %}
+    </ol>
+{% else %}
+    <p>No active, not-yet-started movies are available to recommend.</p>
+{% endif %}
+
+<p><a href="{{ url_for('activity.index') }}">Back to your activity</a></p>
+{% endblock %}
