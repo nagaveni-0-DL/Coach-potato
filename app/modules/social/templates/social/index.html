@@ -1,8 +1,55 @@
 {% extends "base.html" %}
 
-{% block title %}Watch parties and subscriptions | Couch Potato{% endblock %}
+{% block title %}Watch Parties and Subscriptions | Couch Potato{% endblock %}
 
 {% block content %}
-<h1>Watch parties and subscriptions</h1>
-<p>This module is under development.</p>
+
+<h1>Watch Parties and Subscriptions</h1>
+
+<h2>Available Movies</h2>
+
+{% if movies %}
+    <ul>
+        {% for movie in movies %}
+            <li>
+                {{ movie.title }}
+                {% if movie.release_year %}
+                    ({{ movie.release_year }})
+                {% endif %}
+            </li>
+        {% endfor %}
+    </ul>
+{% else %}
+    <p>No movies available.</p>
+{% endif %}
+
+<h2>Streaming Platforms</h2>
+
+{% if platforms %}
+    <ul>
+        {% for platform in platforms %}
+            <li>{{ platform.name }}</li>
+        {% endfor %}
+    </ul>
+{% else %}
+    <p>No streaming platforms available.</p>
+{% endif %}
+<h2>Available Watch Parties</h2>
+
+{% if parties %}
+    <ul>
+        {% for party in parties %}
+            <li>
+                <strong>{{ party.title }}</strong><br>
+                Movie: {{ party.movie_title }}<br>
+                Room Code: {{ party.room_code }}<br>
+                Members: {{ party.member_count }}/{{ party.max_members }}<br>
+                Scheduled At: {{ party.scheduled_at }}
+            </li>
+        {% endfor %}
+    </ul>
+{% else %}
+    <p>No watch parties available yet.</p>
+{% endif %}
+
 {% endblock %}

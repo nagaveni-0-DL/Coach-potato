@@ -11,7 +11,7 @@ from .modules.social import bp as social_bp
 
 
 def create_app():
-    load_dotenv()
+    load_dotenv(override=True)
 
     app = Flask(__name__)
     app.config.from_mapping(
