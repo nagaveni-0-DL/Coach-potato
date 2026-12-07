@@ -1,19 +1,24 @@
-from flask import abort, flash, redirect, render_template, request, session, url_for
+from flask import abort, flash, g, redirect, render_template, request, url_for
 
+from ...csrf import csrf_required
+from ..accounts.auth import login_required
 from . import bp
 from . import queries
 
 
-def _require_user_id():
-    user_id = session.get("user_id")
-    if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id < 1:
-        abort(401)
-    return user_id
+def _validate_movie_id(movie_id, *, status_code):
+    if (
+        isinstance(movie_id, bool)
+        or not isinstance(movie_id, int)
+        or not 1 <= movie_id <= queries.MAX_MOVIE_ID
+    ):
+        abort(status_code)
 
 
 @bp.get("/")
+@login_required
 def index():
-    user_id = _require_user_id()
+    user_id = g.user["id"]
     return render_template(
         "activity/index.html",
         watchlist=queries.list_watchlist(user_id),
@@ -22,8 +27,9 @@ def index():
 
 
 @bp.get("/recommendations")
+@login_required
 def recommendations():
-    user_id = _require_user_id()
+    user_id = g.user["id"]
     return render_template(
         "activity/recommendations.html",
         recommendations=queries.list_recommendations(user_id),
@@ -31,8 +37,9 @@ def recommendations():
 
 
 @bp.get("/statistics")
+@login_required
 def statistics():
-    user_id = _require_user_id()
+    user_id = g.user["id"]
     return render_template(
         "activity/statistics.html",
         statistics=queries.get_viewing_statistics(user_id),
@@ -40,15 +47,21 @@ def statistics():
 
 
 @bp.post("/watchlist")
+@login_required
+@csrf_required
 def add_watchlist():
-    user_id = _require_user_id()
+    user_id = g.user["id"]
     movie_id = request.form.get("movie_id", type=int)
-    if movie_id is None or movie_id < 1:
+    if movie_id is None:
         abort(400)
-    if not queries.movie_is_active(movie_id):
+    _validate_movie_id(movie_id, status_code=400)
+
+    try:
+        added = queries.add_to_watchlist(user_id, movie_id)
+    except queries.MovieUnavailableError:
         abort(404)
 
-    if queries.add_to_watchlist(user_id, movie_id):
+    if added:
         flash("Movie added to your watchlist.", "success")
     else:
         flash("That movie is already in your watchlist.", "info")
@@ -56,10 +69,11 @@ def add_watchlist():
 
 
 @bp.post("/watchlist/<int:movie_id>/remove")
+@login_required
+@csrf_required
 def remove_watchlist(movie_id):
-    user_id = _require_user_id()
-    if movie_id < 1:
-        abort(404)
+    user_id = g.user["id"]
+    _validate_movie_id(movie_id, status_code=404)
 
     if queries.remove_from_watchlist(user_id, movie_id):
         flash("Movie removed from your watchlist.", "success")
@@ -69,10 +83,11 @@ def remove_watchlist(movie_id):
 
 
 @bp.post("/progress/<int:movie_id>")
+@login_required
+@csrf_required
 def update_progress(movie_id):
-    user_id = _require_user_id()
-    if movie_id < 1:
-        abort(404)
+    user_id = g.user["id"]
+    _validate_movie_id(movie_id, status_code=404)
 
     raw_minutes = request.form.get("minutes_watched")
     try:
@@ -94,10 +109,11 @@ def update_progress(movie_id):
 
 
 @bp.post("/reviews/<int:movie_id>")
+@login_required
+@csrf_required
 def save_review(movie_id):
-    user_id = _require_user_id()
-    if movie_id < 1:
-        abort(404)
+    user_id = g.user["id"]
+    _validate_movie_id(movie_id, status_code=404)
 
     raw_rating = request.form.get("rating")
     try:
@@ -106,11 +122,25 @@ def save_review(movie_id):
         flash("Choose a rating from 1 to 5.", "error")
         return redirect(url_for("activity.index"))
 
-    review_text = request.form.get("review_text", "").strip() or None
+    review_text = request.form.get("review_text", "").strip()
+    if not review_text:
+        flash("Enter a review before saving.", "error")
+        return redirect(url_for("activity.index"))
+    if len(review_text.encode("utf-8")) > queries.MAX_REVIEW_TEXT_BYTES:
+        flash("Your review is too long. Keep it within 65,535 UTF-8 bytes.", "error")
+        return redirect(url_for("activity.index"))
+
     try:
         queries.save_review(user_id, movie_id, rating, review_text)
+    except queries.MovieNotFoundError:
+        abort(404)
     except queries.InvalidReviewError:
         flash("Choose a rating from 1 to 5.", "error")
+        return redirect(url_for("activity.index"))
+    except queries.InvalidReviewTextError:
+        flash(
+            "Enter a non-empty review within 65,535 UTF-8 bytes.", "error"
+        )
         return redirect(url_for("activity.index"))
     except queries.ReviewRequiresProgressError:
         flash("Start watching the movie before rating or reviewing it.", "error")

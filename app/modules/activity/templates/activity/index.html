@@ -34,6 +34,7 @@
         </div>
         {% if available_movies %}
             <form class="add-movie-form" method="post" action="{{ url_for('activity.add_watchlist') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <label for="movie_id">Movie</label>
                 <select id="movie_id" name="movie_id" required>
                     {% for movie in available_movies %}
@@ -85,6 +86,7 @@
             <div class="progress-tools">
                 <form class="progress-form" method="post"
                       action="{{ url_for('activity.update_progress', movie_id=movie.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <label for="minutes-watched-{{ movie.id }}">Adjust your progress</label>
                     <div class="slider-row">
                         <input id="minutes-watched-{{ movie.id }}"
@@ -105,12 +107,14 @@
                 <div class="quick-actions" aria-label="Quick progress actions">
                     <form method="post"
                           action="{{ url_for('activity.update_progress', movie_id=movie.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button class="pill-button pill-button--gold" type="submit"
                                 name="minutes_watched"
                                 value="{{ movie.runtime_minutes }}">Mark Completed</button>
                     </form>
                     <form method="post"
                           action="{{ url_for('activity.update_progress', movie_id=movie.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button class="pill-button pill-button--quiet" type="submit"
                                 name="minutes_watched" value="0">Reset</button>
                     </form>
@@ -118,10 +122,11 @@
             </div>
 
             <section class="review-panel" aria-label="Review for {{ movie.title }}">
-                {% if movie.minutes_watched > 0 or movie.minutes_watched >= movie.runtime_minutes %}
+                {% if movie.minutes_watched > 0 %}
                     <p class="eyebrow">Your thoughts</p>
                     <form class="review-form" method="post"
                           action="{{ url_for('activity.save_review', movie_id=movie.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <label for="rating-{{ movie.id }}">Your rating</label>
                         <select id="rating-{{ movie.id }}" name="rating" required>
                             <option value="">Choose a rating</option>
@@ -132,10 +137,11 @@
                                 </option>
                             {% endfor %}
                         </select>
-                        <label for="review-text-{{ movie.id }}">Review (optional)</label>
+                        <label for="review-text-{{ movie.id }}">Review</label>
                         <textarea id="review-text-{{ movie.id }}"
                                   name="review_text"
-                                  rows="3">{{ movie.review_text or "" }}</textarea>
+                                  rows="3"
+                                  required>{{ movie.review_text or "" }}</textarea>
                         <button class="pill-button pill-button--coral" type="submit">
                             {% if movie.rating %}Update rating and review{% else %}Save rating and review{% endif %}
                         </button>
@@ -151,6 +157,7 @@
             </section>
             <form class="remove-form" method="post"
                   action="{{ url_for('activity.remove_watchlist', movie_id=movie.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button class="text-button" type="submit">Remove from watchlist</button>
             </form>
         </li>
@@ -174,7 +181,7 @@
         {% set in_progress_movies = namespace(has_movies=false) %}
         <ul class="movie-grid">
             {% for movie in watchlist %}
-                {% if movie.minutes_watched < movie.runtime_minutes %}
+                {% if movie.completion_status != "Completed" %}
                     {% set in_progress_movies.has_movies = true %}
                     {{ movie_card(movie) }}
                 {% endif %}
@@ -201,7 +208,7 @@
         {% set completed_movies = namespace(has_movies=false) %}
         <ul class="movie-grid">
             {% for movie in watchlist %}
-                {% if movie.minutes_watched >= movie.runtime_minutes %}
+                {% if movie.completion_status == "Completed" %}
                     {% set completed_movies.has_movies = true %}
                     {{ movie_card(movie) }}
                 {% endif %}

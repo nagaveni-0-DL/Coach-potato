@@ -5,8 +5,16 @@ import mysql.connector
 from app.db import get_db
 
 
+MAX_MOVIE_ID = 4_294_967_295
+MAX_REVIEW_TEXT_BYTES = 65_535
+
+
 class MovieNotFoundError(Exception):
     """Raised when a progress update targets a missing movie."""
+
+
+class MovieUnavailableError(Exception):
+    """Raised when a watchlist addition targets a missing or inactive movie."""
 
 
 class InvalidProgressError(ValueError):
@@ -17,8 +25,21 @@ class InvalidReviewError(ValueError):
     """Raised when a review rating is not between one and five."""
 
 
+class InvalidReviewTextError(ValueError):
+    """Raised when review text is empty or exceeds the database column limit."""
+
+
 class ReviewRequiresProgressError(ValueError):
     """Raised when a user has not started watching the movie."""
+
+
+def _validate_movie_id(movie_id):
+    if (
+        isinstance(movie_id, bool)
+        or not isinstance(movie_id, int)
+        or not 1 <= movie_id <= MAX_MOVIE_ID
+    ):
+        raise ValueError("movie_id must be within the MySQL INT UNSIGNED range")
 
 
 def list_watchlist(user_id):
@@ -31,10 +52,12 @@ def list_watchlist(user_id):
                    movie.runtime_minutes, watchlist.added_at,
                    COALESCE(history.minutes_watched, 0) AS minutes_watched,
                    CASE
+                       WHEN movie.runtime_minutes IS NOT NULL
+                           AND movie.runtime_minutes > 0
+                           AND COALESCE(history.minutes_watched, 0) >= movie.runtime_minutes
+                           THEN 'Completed'
                        WHEN COALESCE(history.minutes_watched, 0) = 0
                            THEN 'Not Started'
-                       WHEN history.minutes_watched = movie.runtime_minutes
-                           THEN 'Completed'
                        ELSE 'In Progress'
                    END AS completion_status,
                    review.rating, review.review_text
@@ -114,6 +137,10 @@ def list_recommendations(user_id):
             LEFT JOIN popularity
                 ON popularity.movie_id = movie.id
             WHERE movie.is_active = 1
+                AND (
+                    favorite_count.total = 0
+                    OR COALESCE(genre_matches.match_count, 0) > 0
+                )
                 AND NOT EXISTS (
                     SELECT 1
                     FROM watch_history AS own_history
@@ -158,7 +185,9 @@ def get_viewing_statistics(user_id):
                    ) AS total_minutes_watched,
                    COUNT(
                        CASE
-                           WHEN history.minutes_watched >= movie.runtime_minutes
+                           WHEN movie.runtime_minutes IS NOT NULL
+                               AND movie.runtime_minutes > 0
+                               AND history.minutes_watched >= movie.runtime_minutes
                                THEN 1
                        END
                    ) AS completed_movies
@@ -174,6 +203,7 @@ def get_viewing_statistics(user_id):
 
 
 def movie_is_active(movie_id):
+    _validate_movie_id(movie_id)
     connection = get_db()
     cursor = connection.cursor()
     try:
@@ -187,9 +217,20 @@ def movie_is_active(movie_id):
 
 
 def add_to_watchlist(user_id, movie_id):
+    _validate_movie_id(movie_id)
     connection = get_db()
     cursor = connection.cursor()
     try:
+        if not connection.in_transaction:
+            connection.start_transaction()
+        cursor.execute(
+            "SELECT is_active FROM movies WHERE id = %s FOR UPDATE",
+            (movie_id,),
+        )
+        movie = cursor.fetchone()
+        if movie is None or not movie[0]:
+            raise MovieUnavailableError
+
         cursor.execute(
             """
             INSERT INTO watchlist (user_id, movie_id)
@@ -201,6 +242,9 @@ def add_to_watchlist(user_id, movie_id):
         added = cursor.rowcount == 1
         connection.commit()
         return added
+    except MovieUnavailableError:
+        connection.rollback()
+        raise
     except mysql.connector.Error:
         connection.rollback()
         raise
@@ -209,6 +253,7 @@ def add_to_watchlist(user_id, movie_id):
 
 
 def remove_from_watchlist(user_id, movie_id):
+    _validate_movie_id(movie_id)
     connection = get_db()
     cursor = connection.cursor()
     try:
@@ -227,6 +272,7 @@ def remove_from_watchlist(user_id, movie_id):
 
 
 def update_progress(user_id, movie_id, minutes_watched):
+    _validate_movie_id(movie_id)
     if isinstance(minutes_watched, bool) or not isinstance(minutes_watched, int):
         raise InvalidProgressError
 
@@ -268,19 +314,21 @@ def update_progress(user_id, movie_id, minutes_watched):
 
 
 def save_review(user_id, movie_id, rating, review_text):
-    if isinstance(rating, bool) or not isinstance(rating, int) or not 1 <= rating <= 5:
-        raise InvalidReviewError
-
-    if review_text is not None and not isinstance(review_text, str):
-        raise InvalidReviewError
-    if review_text is not None:
-        review_text = review_text.strip() or None
+    _validate_movie_id(movie_id)
 
     connection = get_db()
     cursor = connection.cursor()
     try:
         if not connection.in_transaction:
             connection.start_transaction()
+        cursor.execute(
+            "SELECT id FROM movies WHERE id = %s FOR UPDATE",
+            (movie_id,),
+        )
+        movie = cursor.fetchone()
+        if movie is None:
+            raise MovieNotFoundError
+
         cursor.execute(
             """
             SELECT minutes_watched
@@ -291,6 +339,19 @@ def save_review(user_id, movie_id, rating, review_text):
             (user_id, movie_id),
         )
         history = cursor.fetchone()
+
+        if (
+            isinstance(rating, bool)
+            or not isinstance(rating, int)
+            or not 1 <= rating <= 5
+        ):
+            raise InvalidReviewError
+        if not isinstance(review_text, str):
+            raise InvalidReviewError
+        review_text = review_text.strip()
+        if not review_text or len(review_text.encode("utf-8")) > MAX_REVIEW_TEXT_BYTES:
+            raise InvalidReviewTextError
+
         if history is None or history[0] <= 0:
             raise ReviewRequiresProgressError
 
@@ -307,7 +368,9 @@ def save_review(user_id, movie_id, rating, review_text):
         )
         connection.commit()
     except (
+        MovieNotFoundError,
         InvalidReviewError,
+        InvalidReviewTextError,
         ReviewRequiresProgressError,
         mysql.connector.Error,
     ):
