@@ -31,7 +31,7 @@ Open <http://127.0.0.1:5000/> and follow the four module links. The canonical pa
 
 ## Authentication
 
-Register at `/account/register` and sign in at `/account/login`. Both routes show forms on GET and accept CSRF-protected POST requests. Registering creates a normal `user` account and sends you to sign in. Signing in sets `session["user_id"]` and returns you to the home page. The **Sign out** button submits a POST to `/account/logout` and clears the session. The endpoint names are `accounts.register`, `accounts.login`, and `accounts.logout`.
+Register at `/account/register` and sign in at `/account/login`. Both routes show forms on GET and accept CSRF-protected POST requests. Registering creates a normal `user` account and sends you to sign in. Signing in sets `session["user_id"]`. The first sign-in after registration in the same browser session offers favourite genre setup. Other sign-ins return to the home page. The **Sign out** button submits a POST to `/account/logout` and clears the session. The endpoint names are `accounts.register`, `accounts.login`, and `accounts.logout`.
 
 Flask signs its session cookie with the configured `SECRET_KEY`. Use a generated secret for each environment. The cookie is HttpOnly and SameSite=Lax, defaults to Secure, and uses Flask's browser-session mode with an eight-hour maximum age for the signed cookie. For local HTTP only, set `$env:SESSION_COOKIE_SECURE = "false"` in the terminal running Flask. Keep the default for HTTPS and run deployed instances with debug mode off.
 
@@ -106,6 +106,24 @@ Keep server-side authorization and CSRF checks even if the template hides the co
 6. Inspect the local cookie in the browser. Expect HttpOnly and SameSite=Lax. On an HTTPS deployment without the local override, also expect Secure. Stop Flask with Ctrl+C and remove the terminal overrides with `Remove-Item Env:DB_NAME, Env:SESSION_COOKIE_SECURE`.
 
 For a duplicate-registration race, open the registration form in two independent browser sessions and submit the same unused test email from both. Expect one success, one duplicate response, and exactly one row. In the session that got the duplicate response, register a different test email to confirm the failure did not prevent a subsequent registration.
+
+## Profile and favourite genres
+
+Signed-in users can open **Profile** at `/account/profile` to see their email, edit their display name, and save their favourite genres. Clear every checkbox and save to remove all favourites. Both forms use the signed-in user ID and require a CSRF token. A save accepts up to 128 submitted genre values and validates all selected IDs before replacing preferences in one transaction.
+
+The first-login prompt is browser-session based. It uses a temporary registration marker consumed at sign-in, with no durable account-level onboarding marker. **Skip for now** links to the home page and makes no database writes. Users can open Profile at any time, including if they registered in a different browser or lost the session before signing in.
+
+### Activity read contract
+
+From a protected Activity route, import `get_favourite_genre_ids` from `app.modules.accounts.queries` and call `get_favourite_genre_ids(g.user["id"])`. It returns a sorted list of integer IDs from `user_genres`. An empty list means the user has no saved favourites and recommendations can use the popularity fallback. A recommendation query can also join `user_genres` directly, scoped to `g.user["id"]`.
+
+### Test profiles in the separate database
+
+1. Start Flask with the PowerShell commands under **Test authentication in a separate database**. Confirm the terminal points to `couch_potato_test`, and seed that schema if it has no genres.
+2. Register a new disposable account and sign in in the same private browser window. Confirm you see the genre prompt. Select **Skip for now**, then open **Profile** and check that no genres are selected. Sign out and back in to check that the prompt is offered only once.
+3. Confirm your email is displayed. Save a new display name and check that the navigation updates. Try a blank name and confirm the saved name stays intact.
+4. Save two genres, reload, then remove one and save again. Clear both checkboxes and save to remove all favourites. Repeat with a second disposable account and confirm that one account's changes do not appear in the other.
+5. Save a valid genre, then edit a checkbox value in browser developer tools to an invalid value such as `-1` and submit it checked. Expect 400 and the original favourite to remain. Repeat after removing the hidden CSRF field. Sign out and visit `/account/profile` to verify the login redirect.
 
 ## Database setup
 

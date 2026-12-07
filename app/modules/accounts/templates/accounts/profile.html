@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Profile | Couch Potato{% endblock %}
+{% block content %}
+<h1>Your profile</h1>
+<p>Email: {{ account.email }}</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+
+{% if setup %}
+    <p>Choose your favourite genres to personalise your recommendations.</p>
+    <p><a href="{{ url_for('home') }}">Skip for now</a></p>
+{% else %}
+    <form method="post" action="{{ url_for('accounts.update_display_name') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="display_name">Display name</label>
+        <input id="display_name" name="display_name" autocomplete="nickname"
+               required maxlength="80" value="{{ account.display_name }}">
+        <button type="submit">Save display name</button>
+    </form>
+{% endif %}
+
+<form method="post" action="{{ url_for('accounts.update_favourite_genres') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if setup %}<input type="hidden" name="setup" value="1">{% endif %}
+    <fieldset>
+        <legend>Favourite genres</legend>
+        {% for genre in genres %}
+            <label>
+                <input type="checkbox" name="genre_ids" value="{{ genre.id }}"
+                       {% if genre.id in favourite_ids %}checked{% endif %}>
+                {{ genre.name }}
+            </label><br>
+        {% else %}
+            <p>No genres are available yet.</p>
+        {% endfor %}
+    </fieldset>
+    <button type="submit">Save favourites</button>
+</form>
+{% endblock %}
