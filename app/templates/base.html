@@ -12,6 +12,7 @@
         <nav aria-label="Account">
             {% if g.user %}
                 <span style="color: white">{{ g.user["display_name"] }}</span>
+                <a href="{{ url_for('accounts.profile') }}">Profile</a>
                 <form method="post" action="{{ url_for('accounts.logout') }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit">Sign out</button>
