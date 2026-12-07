@@ -1,6 +1,6 @@
 # Couch Potato
 
-Couch Potato is a DBMS mini-project for discovering movies and managing what you watch. The Flask scaffold currently serves a home page and four module placeholders.
+Couch Potato is a DBMS mini-project for discovering movies and managing what you watch. The Flask app provides shared accounts and four module entry points.
 
 ## Run locally on Windows
 
@@ -28,6 +28,84 @@ python -m flask --app app run --debug
 ```
 
 Open <http://127.0.0.1:5000/> and follow the four module links. The canonical paths are `/account/`, `/movies/`, `/social/`, and `/activity/`. Stop the server with Ctrl+C.
+
+## Authentication
+
+Register at `/account/register` and sign in at `/account/login`. Both routes show forms on GET and accept CSRF-protected POST requests. Registering creates a normal `user` account and sends you to sign in. Signing in sets `session["user_id"]` and returns you to the home page. The **Sign out** button submits a POST to `/account/logout` and clears the session. The endpoint names are `accounts.register`, `accounts.login`, and `accounts.logout`.
+
+Flask signs its session cookie with the configured `SECRET_KEY`. Use a generated secret for each environment. The cookie is HttpOnly and SameSite=Lax, defaults to Secure, and uses Flask's browser-session mode with an eight-hour maximum age for the signed cookie. For local HTTP only, set `$env:SESSION_COOKIE_SECURE = "false"` in the terminal running Flask. Keep the default for HTTPS and run deployed instances with debug mode off.
+
+### Public deployment limitations
+
+Login and registration currently have no rate limits. Before public deployment, throttle repeated login attempts and registration bursts to limit password guessing and repeated scrypt work.
+
+Duplicate registration returns HTTP 409, while successful registration redirects. This lets someone check whether an email is registered. If account privacy is required in a public deployment, use a registration flow with indistinguishable responses for new and existing addresses.
+
+### Shared contract for module owners
+
+The request loader reads `session["user_id"]` and fetches the current row from MySQL. In each view, `g.user` is `None` for a guest or a dictionary with `g.user["id"]`, `g.user["display_name"]`, and `g.user["role"]`. Use the database-backed role and the session-backed user ID when authorizing an action.
+
+```python
+from flask import g
+
+from app.csrf import csrf_required
+from app.modules.accounts.auth import admin_required, login_required
+```
+
+`login_required` redirects guests to `accounts.login`. `admin_required` also checks the current database role and returns 403 for a signed-in user who is not an admin. Keep the Blueprint route decorator outermost, then the authorization decorator, then `@csrf_required` for a form-writing handler.
+
+- **Catalogue.** Wrap movie listing, searching, filtering, and detail handlers with `@login_required`. Wrap creation, editing, runtime correction, and deactivation handlers with `@admin_required`. Add `@csrf_required` to every form-writing handler.
+- **Social.** For a party join handler, use `@bp.post("/parties/join")`, then `@login_required`, then `@csrf_required`. Inside, use `g.user["id"]` as the joining member. For a host action, also compare that ID with the stored host ID.
+- **Activity.** For a watchlist page, use `@bp.get("/watchlist")` and `@login_required`. Query with `g.user["id"]` as the watchlist owner. For progress and other mutations, also apply `@csrf_required` and bind the owner ID in the write query.
+
+For example, a Catalogue admin handler would start with:
+
+```python
+@bp.post("/<int:movie_id>/deactivate")
+@admin_required
+@csrf_required
+def deactivate_movie(movie_id):
+    # The catalogue module supplies this operation.
+    return deactivate_and_redirect(movie_id)
+```
+
+Templates can call `csrf_token()` directly. For Python code, the import is `from app.csrf import csrf_token`. Add this field to each POST form:
+
+```html
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+```
+
+Keep server-side authorization and CSRF checks even if the template hides the corresponding form. Authentication is shared across modules. Each feature owner still applies the decorators and checks ownership in their own routes.
+
+### Test authentication in a separate database
+
+1. Use a VS Code PowerShell terminal. Prepare an initialized disposable schema such as `couch_potato_test` and verify `couch_app` has CRUD access to it. Use a fresh browser profile or private window to avoid sharing cookies with your regular local app.
+
+   ```powershell
+   .\.venv\Scripts\Activate.ps1
+   $env:DB_NAME = "couch_potato_test"
+   $env:SESSION_COOKIE_SECURE = "false"
+   python -m flask --app app routes
+   python -m flask --app app run --port 5001
+   ```
+
+   The process-level `DB_NAME` takes precedence over the value in `.env`. Keep the remaining connection settings and secret in your private local configuration.
+
+2. Visit `http://127.0.0.1:5001/account/register`. Register a disposable identity such as `auth-demo@example.test` using a new password you use only for testing. Confirm the redirect to sign-in. Run this read-only check in Workbench with the test schema selected:
+
+   ```sql
+   SELECT email, display_name, role, password_hash LIKE 'scrypt:%' AS uses_scrypt
+   FROM users
+   WHERE email = 'auth-demo@example.test';
+   ```
+
+   Expect one row with `role = 'user'` and `uses_scrypt = 1`. Try registering again with a differently cased email while signed out. Expect 409 and still one row. Try an invalid email, a short password, or mismatched confirmation and expect validation errors. To confirm role protection, add a hidden `role=admin` field with browser developer tools and register a second disposable identity. Its stored role should still be `user`.
+3. Try an incorrect password and an unknown email. Both should display the same error. Sign in using the correct password and an uppercase version of the email. Refresh the home page to verify the name persists. Sign out using the button. Opening `/account/logout` directly should return 405.
+4. In browser developer tools, remove or change the hidden CSRF field before submitting each authentication form. Try a non-ASCII token such as `é`, and try submitting an old form left open before signing in or out in another tab. Expect 400 and no account or session change from the invalid submission.
+5. In Workbench, change the role of a second disposable test user through an authorized test-only database operation. When a feature owner wires a protected route, verify guest redirect, ordinary-user 403 on admin routes, and admin access. Demote the test user while signed in and confirm the next request returns 403. Deleting an unused disposable account while signed in should make the next request a guest request. No existing module placeholder serves as an admin-only test route.
+6. Inspect the local cookie in the browser. Expect HttpOnly and SameSite=Lax. On an HTTPS deployment without the local override, also expect Secure. Stop Flask with Ctrl+C and remove the terminal overrides with `Remove-Item Env:DB_NAME, Env:SESSION_COOKIE_SECURE`.
+
+For a duplicate-registration race, open the registration form in two independent browser sessions and submit the same unused test email from both. Expect one success, one duplicate response, and exactly one row. In the session that got the duplicate response, register a different test email to confirm the failure did not prevent a subsequent registration.
 
 ## Database setup
 
