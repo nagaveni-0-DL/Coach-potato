@@ -3,18 +3,45 @@
 {% block title %}Viewing statistics | Couch Potato{% endblock %}
 
 {% block content %}
-<h1>Your viewing statistics</h1>
+<link rel="stylesheet" href="{{ url_for('activity.static', filename='activity.css') }}">
+<div class="activity-page">
+    <header class="page-heading">
+        <p class="eyebrow">The joy you’ve watched so far</p>
+        <h1>Viewing Stats <span aria-hidden="true">📽️</span></h1>
+        <p>A little look back at your movie moments.</p>
+    </header>
 
-<dl>
-    <dt>Movies with viewing progress</dt>
-    <dd>{{ statistics.movies_started }}</dd>
+    <nav class="activity-nav" aria-label="Activity pages">
+        <a href="{{ url_for('activity.index') }}">My Activity</a>
+        <a href="{{ url_for('activity.recommendations') }}">Recommendations</a>
+        <a href="{{ url_for('activity.statistics') }}" aria-current="page">Viewing Stats</a>
+    </nav>
 
-    <dt>Total minutes watched</dt>
-    <dd>{{ statistics.total_minutes_watched }}</dd>
+    <section class="stats-banner" aria-label="Viewing summary">
+        <span class="stats-banner-icon" aria-hidden="true">🌟</span>
+        <div>
+            <p class="eyebrow">Your movie-night magic</p>
+            <h2>Every minute is a little escape.</h2>
+            <p>Keep discovering stories, one cozy watch at a time!</p>
+        </div>
+    </section>
 
-    <dt>Completed movies</dt>
-    <dd>{{ statistics.completed_movies }}</dd>
-</dl>
-
-<p><a href="{{ url_for('activity.index') }}">Back to your activity</a></p>
+    <dl class="stats-grid">
+        <div class="stat-card stat-card--movies">
+            <dt><span aria-hidden="true">🎬</span> Movies started</dt>
+            <dd>{{ statistics.movies_started }}</dd>
+            <p>Stories you’ve pressed play on</p>
+        </div>
+        <div class="stat-card stat-card--minutes">
+            <dt><span aria-hidden="true">⏰</span> Minutes watched</dt>
+            <dd>{{ statistics.total_minutes_watched }}</dd>
+            <p>Time well spent in another world</p>
+        </div>
+        <div class="stat-card stat-card--completed">
+            <dt><span aria-hidden="true">🍿</span> Completed movies</dt>
+            <dd>{{ statistics.completed_movies }}</dd>
+            <p>Stories watched all the way through</p>
+        </div>
+    </dl>
+</div>
 {% endblock %}

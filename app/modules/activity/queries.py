@@ -233,7 +233,8 @@ def update_progress(user_id, movie_id, minutes_watched):
     connection = get_db()
     cursor = connection.cursor()
     try:
-        connection.start_transaction()
+        if not connection.in_transaction:
+            connection.start_transaction()
         cursor.execute(
             "SELECT runtime_minutes FROM movies WHERE id = %s FOR UPDATE",
             (movie_id,),
@@ -278,7 +279,8 @@ def save_review(user_id, movie_id, rating, review_text):
     connection = get_db()
     cursor = connection.cursor()
     try:
-        connection.start_transaction()
+        if not connection.in_transaction:
+            connection.start_transaction()
         cursor.execute(
             """
             SELECT minutes_watched

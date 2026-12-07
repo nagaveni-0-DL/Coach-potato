@@ -3,31 +3,77 @@
 {% block title %}Movie recommendations | Couch Potato{% endblock %}
 
 {% block content %}
-<h1>Movie recommendations</h1>
-<p>
-    {% if recommendations and recommendations[0].has_favorite_genres %}
-        Movies are ranked by your favourite-genre matches, then by popularity.
-    {% else %}
-        Movies are ranked by popularity because you have not selected favourite genres.
-    {% endif %}
-</p>
+<link rel="stylesheet" href="{{ url_for('activity.static', filename='activity.css') }}">
+<div class="activity-page">
+    <header class="page-heading">
+        <p class="eyebrow">A little inspiration for your next watch</p>
+        <h1>Movie Recommendations <span aria-hidden="true">✨</span></h1>
+        <p>Hand-picked ideas for your next cozy movie night.</p>
+    </header>
 
-{% if recommendations %}
-    <ol>
-        {% for movie in recommendations %}
-            <li>
-                <h2>{{ movie.title }}{% if movie.release_year %} ({{ movie.release_year }}){% endif %}</h2>
-                {% if movie.synopsis %}<p>{{ movie.synopsis }}</p>{% endif %}
-                {% if movie.has_favorite_genres %}
-                    <p>Favourite genres matched: {{ movie.matching_genres }}</p>
+    <nav class="activity-nav" aria-label="Activity pages">
+        <a href="{{ url_for('activity.index') }}">My Activity</a>
+        <a href="{{ url_for('activity.recommendations') }}" aria-current="page">Recommendations</a>
+        <a href="{{ url_for('activity.statistics') }}">Viewing Stats</a>
+    </nav>
+
+    <section class="recommendations-intro activity-panel" aria-label="How recommendations are ranked">
+        <span class="intro-icon" aria-hidden="true">🍿</span>
+        <div>
+            <p class="eyebrow">Your movie-night mix</p>
+            <p>
+                {% if recommendations and recommendations[0].has_favorite_genres %}
+                    Movies are ranked by your favourite-genre matches, then by popularity.
+                {% else %}
+                    Movies are ranked by popularity because you have not selected favourite genres.
                 {% endif %}
-                <p>Viewers with positive progress: {{ movie.popularity }}</p>
-            </li>
-        {% endfor %}
-    </ol>
-{% else %}
-    <p>No active, not-yet-started movies are available to recommend.</p>
-{% endif %}
+            </p>
+        </div>
+        {% if recommendations %}
+            {% if recommendations[0].has_favorite_genres %}
+                <span class="pick-badge pick-badge--personal">Personalized picks</span>
+            {% else %}
+                <span class="pick-badge pick-badge--popular">Popular picks</span>
+            {% endif %}
+        {% endif %}
+    </section>
 
-<p><a href="{{ url_for('activity.index') }}">Back to your activity</a></p>
+    {% if recommendations %}
+        <ol class="recommendation-grid">
+            {% for movie in recommendations %}
+                <li class="recommendation-card{% if movie.has_favorite_genres %} recommendation-card--personal{% else %} recommendation-card--popular{% endif %}">
+                    {% if movie.poster_url %}
+                        <img class="movie-poster" src="{{ movie.poster_url }}"
+                             alt="Poster for {{ movie.title }}" loading="lazy">
+                    {% else %}
+                        <div class="poster-placeholder" aria-hidden="true">🎞️</div>
+                    {% endif %}
+                    <div class="recommendation-card-content">
+                        {% if movie.has_favorite_genres %}
+                            <span class="pick-badge pick-badge--personal">Made for you</span>
+                        {% else %}
+                            <span class="pick-badge pick-badge--popular">Crowd favorite</span>
+                        {% endif %}
+                        <h2>{{ movie.title }}{% if movie.release_year %} <span>({{ movie.release_year }})</span>{% endif %}</h2>
+                        {% if movie.synopsis %}<p class="movie-synopsis">{{ movie.synopsis }}</p>{% endif %}
+                        <div class="recommendation-tags">
+                            {% if movie.has_favorite_genres %}
+                                <span class="genre-tag">🎭 {{ movie.matching_genres }} genre matches</span>
+                            {% else %}
+                                <span class="genre-tag genre-tag--popular">🍿 Popular pick</span>
+                            {% endif %}
+                            <span class="genre-tag genre-tag--viewers">👀 {{ movie.popularity }} viewers</span>
+                        </div>
+                    </div>
+                </li>
+            {% endfor %}
+        </ol>
+    {% else %}
+        <div class="empty-state">
+            <span class="empty-state-icon" aria-hidden="true">🔎</span>
+            <h2>No recommendations just yet</h2>
+            <p>No active, not-yet-started movies are available to recommend. Check back after adding more movies.</p>
+        </div>
+    {% endif %}
+</div>
 {% endblock %}
