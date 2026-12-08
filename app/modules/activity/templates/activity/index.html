@@ -140,10 +140,9 @@
                         <label for="review-text-{{ movie.id }}">Review</label>
                         <textarea id="review-text-{{ movie.id }}"
                                   name="review_text"
-                                  rows="3"
-                                  required>{{ movie.review_text or "" }}</textarea>
+                                  rows="3">{{ movie.review_text or "" }}</textarea>
                         <button class="pill-button pill-button--coral" type="submit">
-                            {% if movie.rating %}Update rating and review{% else %}Save rating and review{% endif %}
+                            {% if movie.rating %}Update rating{% else %}Save rating{% endif %}
                         </button>
                     </form>
                 {% elif movie.rating %}

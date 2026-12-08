@@ -26,7 +26,7 @@ class InvalidReviewError(ValueError):
 
 
 class InvalidReviewTextError(ValueError):
-    """Raised when review text is empty or exceeds the database column limit."""
+    """Raised when review text exceeds the database column limit."""
 
 
 class ReviewRequiresProgressError(ValueError):
@@ -51,6 +51,7 @@ def list_watchlist(user_id):
             SELECT movie.id, movie.title, movie.release_year, movie.is_active,
                    movie.runtime_minutes, watchlist.added_at,
                    COALESCE(history.minutes_watched, 0) AS minutes_watched,
+                   -- Progress at or above a positive runtime counts as completed.
                    CASE
                        WHEN movie.runtime_minutes IS NOT NULL
                            AND movie.runtime_minutes > 0
@@ -141,13 +142,6 @@ def list_recommendations(user_id):
                     favorite_count.total = 0
                     OR COALESCE(genre_matches.match_count, 0) > 0
                 )
-                AND NOT EXISTS (
-                    SELECT 1
-                    FROM watch_history AS own_history
-                    WHERE own_history.user_id = %s
-                        AND own_history.movie_id = movie.id
-                        AND own_history.minutes_watched > 0
-                )
             ORDER BY
                 CASE
                     WHEN favorite_count.total > 0
@@ -157,7 +151,7 @@ def list_recommendations(user_id):
                 COALESCE(popularity.viewer_count, 0) DESC,
                 movie.id
             """,
-            (user_id, user_id),
+            (user_id,),
         )
         return cursor.fetchall()
     finally:
@@ -346,10 +340,14 @@ def save_review(user_id, movie_id, rating, review_text):
             or not 1 <= rating <= 5
         ):
             raise InvalidReviewError
-        if not isinstance(review_text, str):
+        if review_text is not None and not isinstance(review_text, str):
             raise InvalidReviewError
-        review_text = review_text.strip()
-        if not review_text or len(review_text.encode("utf-8")) > MAX_REVIEW_TEXT_BYTES:
+        if review_text is not None:
+            review_text = review_text.strip() or None
+        if (
+            review_text is not None
+            and len(review_text.encode("utf-8")) > MAX_REVIEW_TEXT_BYTES
+        ):
             raise InvalidReviewTextError
 
         if history is None or history[0] <= 0:

@@ -122,11 +122,11 @@ def save_review(movie_id):
         flash("Choose a rating from 1 to 5.", "error")
         return redirect(url_for("activity.index"))
 
-    review_text = request.form.get("review_text", "").strip()
-    if not review_text:
-        flash("Enter a review before saving.", "error")
-        return redirect(url_for("activity.index"))
-    if len(review_text.encode("utf-8")) > queries.MAX_REVIEW_TEXT_BYTES:
+    review_text = request.form.get("review_text", "").strip() or None
+    if (
+        review_text is not None
+        and len(review_text.encode("utf-8")) > queries.MAX_REVIEW_TEXT_BYTES
+    ):
         flash("Your review is too long. Keep it within 65,535 UTF-8 bytes.", "error")
         return redirect(url_for("activity.index"))
 
@@ -139,7 +139,7 @@ def save_review(movie_id):
         return redirect(url_for("activity.index"))
     except queries.InvalidReviewTextError:
         flash(
-            "Enter a non-empty review within 65,535 UTF-8 bytes.", "error"
+            "Your review is too long. Keep it within 65,535 UTF-8 bytes.", "error"
         )
         return redirect(url_for("activity.index"))
     except queries.ReviewRequiresProgressError:
