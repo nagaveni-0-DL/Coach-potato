@@ -3,6 +3,246 @@
 {% block title %}Watchlist and viewing activity | Couch Potato{% endblock %}
 
 {% block content %}
-<h1>Watchlist and viewing activity</h1>
-<p>This module is under development.</p>
+<link rel="stylesheet" href="{{ url_for('activity.static', filename='activity.css') }}">
+<div class="activity-page">
+    <header class="page-heading">
+        <p class="eyebrow">Your cozy corner of cinema</p>
+        <h1>My Activity <span aria-hidden="true">🍿</span></h1>
+        <p>Keep track of what you’re watching and what you thought of it.</p>
+    </header>
+
+    <nav class="activity-nav" aria-label="Activity pages">
+        <a href="{{ url_for('activity.index') }}" aria-current="page">My Activity</a>
+        <a href="{{ url_for('activity.recommendations') }}">Recommendations</a>
+        <a href="{{ url_for('activity.statistics') }}">Viewing Stats</a>
+    </nav>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <ul class="flash-messages" aria-live="polite">
+                {% for category, message in messages %}
+                    <li class="message message-{{ category }}">{{ message }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    {% endwith %}
+
+    <section class="activity-panel add-movie-panel" aria-labelledby="add-to-watchlist-heading">
+        <div>
+            <p class="eyebrow">Queue up a favorite</p>
+            <h2 id="add-to-watchlist-heading">Add a movie</h2>
+        </div>
+        {% if available_movies %}
+            <form class="add-movie-form" method="post" action="{{ url_for('activity.add_watchlist') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label for="movie_id">Movie</label>
+                <select id="movie_id" name="movie_id" required>
+                    {% for movie in available_movies %}
+                        <option value="{{ movie.id }}">
+                            {{ movie.title }}{% if movie.release_year %} ({{ movie.release_year }}){% endif %}
+                        </option>
+                    {% endfor %}
+                </select>
+                <button class="pill-button" type="submit">Add to watchlist</button>
+            </form>
+        {% else %}
+            <p class="muted-copy">There are no active movies to add right now.</p>
+        {% endif %}
+    </section>
+
+    {% macro movie_card(movie) %}
+        <li class="movie-card">
+            <div class="movie-card-heading">
+                <div>
+                    <h3 class="movie-title">{{ movie.title }}</h3>
+                    {% if movie.release_year %}
+                        <p class="movie-year">{{ movie.release_year }}</p>
+                    {% endif %}
+                </div>
+                <span class="status-pill status-pill--watchlist">In Watchlist</span>
+            </div>
+            <div class="movie-status-row">
+                {% if movie.completion_status == "Completed" %}
+                    <span class="status-pill status-pill--completed">Completed</span>
+                {% elif movie.completion_status == "In Progress" %}
+                    <span class="status-pill status-pill--progress">In Progress</span>
+                {% else %}
+                    <span class="status-pill status-pill--not-started">Not Started</span>
+                {% endif %}
+                {% if not movie.is_active %}
+                    <span class="status-pill status-pill--inactive">No longer active</span>
+                {% endif %}
+            </div>
+
+            <div class="progress-summary">
+                <div class="progress-copy">
+                    <span>Viewing progress</span>
+                    <strong>{{ movie.minutes_watched }} / {{ movie.runtime_minutes }} min</strong>
+                </div>
+                <progress max="{{ movie.runtime_minutes }}"
+                          value="{{ movie.minutes_watched }}"
+                          aria-label="Viewing progress for {{ movie.title }}"></progress>
+            </div>
+            <div class="progress-tools">
+                <form class="progress-form" method="post"
+                      action="{{ url_for('activity.update_progress', movie_id=movie.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label for="minutes-watched-{{ movie.id }}">Adjust your progress</label>
+                    <div class="slider-row">
+                        <input id="minutes-watched-{{ movie.id }}"
+                               name="minutes_watched"
+                               type="range"
+                               min="0"
+                               max="{{ movie.runtime_minutes }}"
+                               step="1"
+                               value="{{ movie.minutes_watched }}"
+                               data-minute-readout="minutes-watched-readout-{{ movie.id }}"
+                               required>
+                        <output id="minutes-watched-readout-{{ movie.id }}"
+                                for="minutes-watched-{{ movie.id }}"
+                                aria-live="polite">{{ movie.minutes_watched }} / {{ movie.runtime_minutes }} min</output>
+                    </div>
+                    <button class="pill-button" type="submit">Save Progress</button>
+                </form>
+                <div class="quick-actions" aria-label="Quick progress actions">
+                    <form method="post"
+                          action="{{ url_for('activity.update_progress', movie_id=movie.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button class="pill-button pill-button--gold" type="submit"
+                                name="minutes_watched"
+                                value="{{ movie.runtime_minutes }}">Mark Completed</button>
+                    </form>
+                    <form method="post"
+                          action="{{ url_for('activity.update_progress', movie_id=movie.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button class="pill-button pill-button--quiet" type="submit"
+                                name="minutes_watched" value="0">Reset</button>
+                    </form>
+                </div>
+            </div>
+
+            <section class="review-panel" aria-label="Review for {{ movie.title }}">
+                {% if movie.minutes_watched > 0 %}
+                    <p class="eyebrow">Your thoughts</p>
+                    <form class="review-form" method="post"
+                          action="{{ url_for('activity.save_review', movie_id=movie.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <label for="rating-{{ movie.id }}">Your rating</label>
+                        <select id="rating-{{ movie.id }}" name="rating" required>
+                            <option value="">Choose a rating</option>
+                            {% for rating_value in range(1, 6) %}
+                                <option value="{{ rating_value }}"
+                                        {% if movie.rating == rating_value %}selected{% endif %}>
+                                    {{ rating_value }} / 5
+                                </option>
+                            {% endfor %}
+                        </select>
+                        <label for="review-text-{{ movie.id }}">Review</label>
+                        <textarea id="review-text-{{ movie.id }}"
+                                  name="review_text"
+                                  rows="3">{{ movie.review_text or "" }}</textarea>
+                        <button class="pill-button pill-button--coral" type="submit">
+                            {% if movie.rating %}Update rating{% else %}Save rating{% endif %}
+                        </button>
+                    </form>
+                {% elif movie.rating %}
+                    <p class="review-rating">Your saved rating: <strong>{{ movie.rating }} / 5</strong></p>
+                    {% if movie.review_text %}<p>{{ movie.review_text }}</p>{% endif %}
+                    <p class="muted-copy">Resume watching to edit your rating or review.</p>
+                {% else %}
+                    <p class="eyebrow">Your thoughts</p>
+                    <p class="muted-copy">Start watching to add a rating or review.</p>
+                {% endif %}
+            </section>
+            <form class="remove-form" method="post"
+                  action="{{ url_for('activity.remove_watchlist', movie_id=movie.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="text-button" type="submit">Remove from watchlist</button>
+            </form>
+        </li>
+    {% endmacro %}
+
+    <div class="movie-filters" role="group" aria-label="Filter movie sections">
+        <button class="filter-pill" type="button" data-movie-filter="all" aria-pressed="true">All</button>
+        <button class="filter-pill" type="button" data-movie-filter="in-progress" aria-pressed="false">In Progress</button>
+        <button class="filter-pill" type="button" data-movie-filter="completed" aria-pressed="false">Completed</button>
+    </div>
+
+    <section class="watchlist-section activity-section"
+             data-movie-section="in-progress"
+             aria-labelledby="watchlist-heading">
+        <div class="section-heading">
+            <div>
+                <p class="eyebrow">Your next movie night</p>
+                <h2 id="watchlist-heading">Watchlist &amp; In Progress</h2>
+            </div>
+        </div>
+        {% set in_progress_movies = namespace(has_movies=false) %}
+        <ul class="movie-grid">
+            {% for movie in watchlist %}
+                {% if movie.completion_status != "Completed" %}
+                    {% set in_progress_movies.has_movies = true %}
+                    {{ movie_card(movie) }}
+                {% endif %}
+            {% endfor %}
+        </ul>
+        {% if not in_progress_movies.has_movies %}
+            <div class="empty-state">
+                <span class="empty-state-icon" aria-hidden="true">🎬</span>
+                <h3>Your watchlist is a blank slate!</h3>
+                <p>Add a movie above and your next cozy watch will be ready when you are.</p>
+            </div>
+        {% endif %}
+    </section>
+
+    <section class="watchlist-section activity-section completed-section"
+             data-movie-section="completed"
+             aria-labelledby="completed-heading">
+        <div class="section-heading">
+            <div>
+                <p class="eyebrow">The credits have rolled</p>
+                <h2 id="completed-heading">Completed Movies</h2>
+            </div>
+        </div>
+        {% set completed_movies = namespace(has_movies=false) %}
+        <ul class="movie-grid">
+            {% for movie in watchlist %}
+                {% if movie.completion_status == "Completed" %}
+                    {% set completed_movies.has_movies = true %}
+                    {{ movie_card(movie) }}
+                {% endif %}
+            {% endfor %}
+        </ul>
+        {% if not completed_movies.has_movies %}
+            <div class="empty-state">
+                <span class="empty-state-icon" aria-hidden="true">🍿</span>
+                <h3>No endings just yet</h3>
+                <p>Finish a movie and it’ll be waiting for you here.</p>
+            </div>
+        {% endif %}
+    </section>
+</div>
+<script>
+    document.querySelectorAll("input[type='range'][data-minute-readout]").forEach((slider) => {
+        const readout = document.getElementById(slider.dataset.minuteReadout);
+        slider.addEventListener("input", () => {
+            readout.textContent = `${slider.value} / ${slider.max} min`;
+        });
+    });
+
+    const filterButtons = document.querySelectorAll("[data-movie-filter]");
+    const movieSections = document.querySelectorAll("[data-movie-section]");
+
+    filterButtons.forEach((button) => {
+        button.addEventListener("click", () => {
+            const filter = button.dataset.movieFilter;
+            movieSections.forEach((section) => {
+                section.hidden = filter !== "all" && section.dataset.movieSection !== filter;
+            });
+            filterButtons.forEach((filterButton) => {
+                filterButton.setAttribute("aria-pressed", String(filterButton === button));
+            });
+        });
+    });
+</script>
 {% endblock %}
