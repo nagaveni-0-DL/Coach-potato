@@ -1,3 +1,4 @@
+
 {% extends "base.html" %}
 
 {% block title %}Watch Parties and Subscriptions | Couch Potato{% endblock %}
@@ -5,6 +6,99 @@
 {% block content %}
 
 <h1>Watch Parties and Subscriptions</h1>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+        <p><strong>{{ message }}</strong></p>
+    {% endfor %}
+{% endwith %}
+
+<h2>Create Watch Party</h2>
+
+<form method="POST" action="{{ url_for('social.create_party') }}">
+    <label>Party Title:</label><br>
+    <input type="text" name="title" maxlength="150" required>
+    <br><br>
+
+    <label>Select Movie:</label><br>
+    <select name="movie_id" required>
+        <option value="">Choose a movie</option>
+        {% for movie in movies %}
+            <option value="{{ movie.id }}">
+                {{ movie.title }} ({{ movie.release_year }})
+            </option>
+        {% endfor %}
+    </select>
+    <br><br>
+
+    <label>Maximum Members:</label><br>
+    <input type="number" name="max_members" min="2" max="20" value="5" required>
+    <br><br>
+
+    <label>Scheduled Date and Time:</label><br>
+    <input type="datetime-local" name="scheduled_at" required>
+    <br><br>
+
+    <button type="submit">Create Watch Party</button>
+</form>
+
+<hr>
+
+<h2>Join Watch Party</h2>
+
+<form method="POST" action="{{ url_for('social.join_party') }}">
+    <label>Enter Room Code:</label><br>
+    <input type="text" name="room_code" minlength="12" maxlength="12"
+           placeholder="Enter 12-character code" required>
+    <br><br>
+
+    <button type="submit">Join Watch Party</button>
+</form>
+
+<hr>
+
+<h2>Streaming Subscription Management</h2>
+
+<h3>Add Streaming Subscription</h3>
+
+<form method="POST" action="{{ url_for('social.subscribe') }}">
+    <label>Select Streaming Platform:</label><br>
+
+    <select name="platform_id" required>
+        <option value="">Choose a platform</option>
+        {% for platform in platforms %}
+            <option value="{{ platform.id }}">
+                {{ platform.name }}
+            </option>
+        {% endfor %}
+    </select>
+
+    <br><br>
+    <button type="submit">Add Subscription</button>
+</form>
+
+<h3>My Subscriptions</h3>
+
+{% if subscriptions %}
+    <ul>
+        {% for subscription in subscriptions %}
+            <li>
+                <strong>{{ subscription.platform_name }}</strong>
+
+                <form method="POST"
+                      action="{{ url_for('social.unsubscribe', platform_id=subscription.platform_id) }}"
+                      style="display:inline;">
+
+                    <button type="submit">Remove Subscription</button>
+                </form>
+            </li>
+        {% endfor %}
+    </ul>
+{% else %}
+    <p>You have not added any subscriptions yet.</p>
+{% endif %}
+
+<hr>
 
 <h2>Available Movies</h2>
 
@@ -34,6 +128,7 @@
 {% else %}
     <p>No streaming platforms available.</p>
 {% endif %}
+
 <h2>Available Watch Parties</h2>
 
 {% if parties %}
@@ -45,6 +140,20 @@
                 Room Code: {{ party.room_code }}<br>
                 Members: {{ party.member_count }}/{{ party.max_members }}<br>
                 Scheduled At: {{ party.scheduled_at }}
+
+                <h4>Reschedule Party</h4>
+
+                <form method="POST"
+                      action="{{ url_for('social.reschedule_party', party_id=party.id) }}">
+                    <label>New Date and Time:</label><br>
+                    <input type="datetime-local" name="scheduled_at" required>
+                    <button type="submit">Reschedule</button>
+                </form>
+
+                <form method="POST"
+                      action="{{ url_for('social.cancel_party', party_id=party.id) }}">
+                    <button type="submit">Cancel Watch Party</button>
+                </form>
             </li>
         {% endfor %}
     </ul>

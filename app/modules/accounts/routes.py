@@ -5,4 +5,4 @@ from . import bp
 
 @bp.get("/")
 def index():
-    return render_template("accounts/index.html")
+    return render_template("social/index.html")
