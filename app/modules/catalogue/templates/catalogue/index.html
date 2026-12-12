@@ -4,5 +4,33 @@
 
 {% block content %}
 <h1>Movie catalogue</h1>
-<p>This module is under development.</p>
+{% if is_admin %}<p><a href="{{ url_for('catalogue.admin_index') }}">Manage movies</a></p>{% endif %}
+<form method="get" action="{{ url_for('catalogue.index') }}">
+    <label for="q">Search by title</label>
+    <input id="q" name="q" type="search" maxlength="255" value="{{ search }}">
+    <label for="genre_id">Genre</label>
+    <select id="genre_id" name="genre_id">
+        <option value="">All genres</option>
+        {% for genre in genres %}
+        <option value="{{ genre.id }}"{% if genre.id == genre_id %} selected{% endif %}>{{ genre.name }}</option>
+        {% endfor %}
+    </select>
+    <button type="submit">Search</button>
+    <a href="{{ url_for('catalogue.index') }}">Clear filters</a>
+</form>
+{% if error %}
+<p role="alert">{{ error }}</p>
+{% elif movies %}
+<ul>
+    {% for movie in movies %}
+    <li>
+        <a href="{{ url_for('catalogue.details', movie_id=movie.id) }}">{{ movie.title }}</a>
+        {% if movie.release_year %}({{ movie.release_year }}){% endif %}
+        · {{ movie.runtime_minutes }} min
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p>No active movies match your search.</p>
+{% endif %}
 {% endblock %}

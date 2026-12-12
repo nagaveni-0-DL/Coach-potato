@@ -168,11 +168,33 @@ Foreign keys enforce valid parent IDs and restrict changes to referenced IDs. Ha
 
 - **Accounts.** Hash passwords, normalize and validate email, and assign the `user` role on the server during registration. Signed-in users can select their own favourite genres after registration.
 - **Catalogue and Activity.** Require an application `admin` for movie management. Use soft deletion and exclude inactive titles from discovery and recommendations. For runtime corrections, lock the movie row, update the runtime, and cap only progress values above the new runtime in the same transaction. Every progress writer must lock that same movie row before validating and writing progress. Roll back the whole operation on failure.
-- **Activity.** Read and write watchlists and progress only for the signed-in owner. Validate whole minutes from zero through the current runtime. Derive **Not Started** from an absent row or zero minutes, **In Progress** from positive minutes below runtime, and **Completed** from progress equal to runtime. Leave completed titles on the watchlist until manually removed. Allow resets to zero and preserve existing reviews. Lock and check the user's progress row in the same transaction as any review creation or edit, which requires positive progress.
+- **Activity.** Read and write watchlists and progress only for the signed-in owner. Validate whole minutes from zero through the current runtime. Derive **Not Started** from an absent row or zero minutes, **In Progress** from positive minutes below runtime, and **Completed** from progress at or above runtime. Normal writes must never exceed runtime. Leave completed titles on the watchlist until manually removed. Allow resets to zero and preserve existing reviews. Lock and check the user's progress row in the same transaction as any review creation or edit, which requires positive progress.
 - **Social.** Generate private room codes on the server and retry on a unique-key collision. Create a party only for an active movie and only at a future time. Lock the movie row while checking availability and creating the party, so deactivation and party creation are ordered consistently. Insert the host as a member in the creation transaction. The host counts toward capacity. Existing scheduled parties for inactive movies may proceed.
 - **Social joins and status.** Lock the party row first in a transaction before checking or changing membership, capacity, or status. Use current membership reads after acquiring the lock. Reject duplicate joins and joins when the party is full, cancelled, completed, or at or past its scheduled start. Only the host may cancel or reschedule a scheduled party. Any new scheduling time must be in the future. Only the host may mark a scheduled party completed, at or after its start.
 - **Recommendations.** Use active movies that match favourite genres. Rank by number of matching genres, then popularity, then movie ID. Popularity counts users with positive progress for that movie. Aggregate the genre matches and viewer counts separately. If the user has no favourites, rank active movies by popularity. Keep individual viewing records private.
 - **Shared database access.** Use `app.db.get_db()` and put feature queries in the owning module's `queries.py`. Bind query values separately with MySQL Connector's `%s` placeholders. Configure database sessions to use UTC so timestamp defaults and scheduling comparisons follow the same time standard.
+
+## Catalogue and admin
+
+Sign in to browse, search, filter, and open active movies at `/movies/`. Movie details display platform associations as demo availability and submit **Add to watchlist** to Activity. Social owns writes to platform associations.
+
+Admins can manage active and inactive titles at `/movies/admin/`. The add and edit forms use existing genres. Runtime correction has its own form. Deactivating a title removes it from catalogue discovery and recommendations while preserving its watchlist entries, progress, reviews, platform links, and watch parties.
+
+### Shared movie-row locking
+
+Catalogue locks the movie row by primary key with `SELECT ... FOR UPDATE` before editing its metadata or genres, correcting runtime, or changing active status. Genre edits hold shared locks on selected genre rows until commit. Runtime correction updates the movie and clamps excessive progress in the same transaction.
+
+Activity uses the same movie-first order before checking availability for a watchlist addition, validating progress, or locking a history row to save a review. Social party creation must lock that same movie row before checking that it is active and hold the lock through the party and host-membership insert. Existing parties can proceed after deactivation. Keep checks and writes on the same connection and commit once, or roll back on failure.
+
+### Live catalogue checks
+
+Start Flask with the PowerShell commands under **Test authentication in a separate database** and use disposable accounts in `couch_potato_test`. Use the same authorized test-only admin provisioning process described there.
+
+1. As a normal user, search and filter the seeded catalogue, open a movie, and use **Add to watchlist**. Verify that the admin pages return 403.
+2. As an admin, create a movie with two genres. Edit the metadata and change the genres. Submit invalid input and confirm the previously saved data is intact.
+3. Record test progress below, at, and above a proposed lower runtime. Correct the runtime and verify that only progress above the new runtime was reduced. Increase the runtime and confirm the recorded minutes stay the same.
+4. Deactivate the movie and confirm it disappears from search, direct catalogue details, and recommendations. Verify that existing activity and party records remain. Reactivate the movie and confirm it returns.
+5. With two test connections, run a runtime correction concurrently with a progress update for the same movie. Confirm the second writer waits for the movie lock and the final progress never exceeds the committed runtime. Once Social's creation route is integrated, test party creation against deactivation in both lock orders.
 
 ## Team workflow
 
