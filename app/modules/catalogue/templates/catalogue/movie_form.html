@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}{{ "Edit movie" if movie else "Add movie" }} | Couch Potato{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('catalogue.admin_index') }}">Back to movie management</a></p>
+<h1>{{ "Edit movie" if movie else "Add movie" }}</h1>
+{% if errors %}
+<ul role="alert">
+    {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+</ul>
+{% endif %}
+<form method="post" action="{{ url_for('catalogue.edit_movie', movie_id=movie.id) if movie else url_for('catalogue.create_movie') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p>
+        <label for="title">Title</label>
+        <input id="title" name="title" required maxlength="255" value="{{ form.title | default('') }}">
+    </p>
+    <p>
+        <label for="release_year">Release year (optional)</label>
+        <input id="release_year" name="release_year" type="number" min="1888" max="65535"
+               value="{{ form.release_year or '' }}">
+    </p>
+    {% if not movie %}
+    <p>
+        <label for="new_runtime">Runtime (minutes)</label>
+        <input id="new_runtime" name="runtime_minutes" type="number" min="1" max="65535" required
+               value="{{ form.runtime_minutes | default('') }}">
+    </p>
+    {% endif %}
+    <p>
+        <label for="synopsis">Synopsis (optional)</label><br>
+        <textarea id="synopsis" name="synopsis" rows="5">{{ form.synopsis or '' }}</textarea>
+    </p>
+    <fieldset>
+        <legend>Genres</legend>
+        {% for genre in genres %}
+        <label>
+            <input type="checkbox" name="genre_ids" value="{{ genre.id }}"{% if genre.id in selected %} checked{% endif %}>
+            {{ genre.name }}
+        </label><br>
+        {% else %}
+        <p>No genres are available.</p>
+        {% endfor %}
+    </fieldset>
+    <button type="submit">{{ "Save details" if movie else "Add movie" }}</button>
+</form>
+{% if movie %}
+<section>
+    <h2>Correct runtime</h2>
+    <p>If the runtime is reduced, viewing progress above the new runtime is adjusted.</p>
+    {% if runtime_error %}<p role="alert">{{ runtime_error }}</p>{% endif %}
+    <form method="post" action="{{ url_for('catalogue.correct_runtime', movie_id=movie.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="runtime">Runtime (minutes)</label>
+        <input id="runtime" name="runtime_minutes" type="number" min="1" max="65535" required value="{{ movie.runtime_minutes }}">
+        <button type="submit">Save runtime</button>
+    </form>
+</section>
+<section>
+    <h2>Availability</h2>
+    <p>{{ "Active" if movie.is_active else "Inactive" }}</p>
+    <form method="post" action="{{ url_for('catalogue.deactivate_movie' if movie.is_active else 'catalogue.reactivate_movie', movie_id=movie.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit">{{ "Deactivate movie" if movie.is_active else "Reactivate movie" }}</button>
+    </form>
+</section>
+{% endif %}
+{% endblock %}
