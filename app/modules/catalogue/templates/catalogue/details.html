@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ movie.title }} | Couch Potato{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('catalogue.index') }}">Back to movies</a></p>
+<h1>{{ movie.title }}</h1>
+<dl>
+    <dt>Release year</dt>
+    <dd>{{ movie.release_year or "Unknown" }}</dd>
+    <dt>Runtime</dt>
+    <dd>{{ movie.runtime_minutes }} minutes</dd>
+    <dt>Genres</dt>
+    <dd>{{ genres | map(attribute="name") | join(", ") if genres else "No genres assigned." }}</dd>
+</dl>
+<h2>Synopsis</h2>
+<p>{{ movie.synopsis or "No synopsis available." }}</p>
+<h2>Platforms</h2>
+{% if platforms %}
+<p>Demo data. Streaming availability has not been verified.</p>
+<ul>
+    {% for platform in platforms %}<li>{{ platform.name }}</li>{% endfor %}
+</ul>
+{% else %}
+<p>No platforms listed.</p>
+{% endif %}
+<form method="post" action="{{ url_for('activity.add_watchlist') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="movie_id" value="{{ movie.id }}">
+    <button type="submit">Add to watchlist</button>
+</form>
+<p><a href="{{ url_for('activity.index') }}">Go to my activity</a></p>
+{% endblock %}

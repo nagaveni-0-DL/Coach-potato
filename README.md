@@ -1,6 +1,6 @@
 # Couch Potato
 
-Couch Potato is a DBMS mini-project for discovering movies and managing what you watch. The Flask scaffold currently serves a home page and four module placeholders.
+Couch Potato is a DBMS mini-project for discovering movies and managing what you watch. The Flask app provides shared accounts and four module entry points.
 
 ## Run locally on Windows
 
@@ -28,6 +28,102 @@ python -m flask --app app run --debug
 ```
 
 Open <http://127.0.0.1:5000/> and follow the four module links. The canonical paths are `/account/`, `/movies/`, `/social/`, and `/activity/`. Stop the server with Ctrl+C.
+
+## Authentication
+
+Register at `/account/register` and sign in at `/account/login`. Both routes show forms on GET and accept CSRF-protected POST requests. Registering creates a normal `user` account and sends you to sign in. Signing in sets `session["user_id"]`. The first sign-in after registration in the same browser session offers favourite genre setup. Other sign-ins return to the home page. The **Sign out** button submits a POST to `/account/logout` and clears the session. The endpoint names are `accounts.register`, `accounts.login`, and `accounts.logout`.
+
+Flask signs its session cookie with the configured `SECRET_KEY`. Use a generated secret for each environment. The cookie is HttpOnly and SameSite=Lax, defaults to Secure, and uses Flask's browser-session mode with an eight-hour maximum age for the signed cookie. For local HTTP only, set `$env:SESSION_COOKIE_SECURE = "false"` in the terminal running Flask. Keep the default for HTTPS and run deployed instances with debug mode off.
+
+### Public deployment limitations
+
+Login and registration currently have no rate limits. Before public deployment, throttle repeated login attempts and registration bursts to limit password guessing and repeated scrypt work.
+
+Duplicate registration returns HTTP 409, while successful registration redirects. This lets someone check whether an email is registered. If account privacy is required in a public deployment, use a registration flow with indistinguishable responses for new and existing addresses.
+
+### Shared contract for module owners
+
+The request loader reads `session["user_id"]` and fetches the current row from MySQL. In each view, `g.user` is `None` for a guest or a dictionary with `g.user["id"]`, `g.user["display_name"]`, and `g.user["role"]`. Use the database-backed role and the session-backed user ID when authorizing an action.
+
+```python
+from flask import g
+
+from app.csrf import csrf_required
+from app.modules.accounts.auth import admin_required, login_required
+```
+
+`login_required` redirects guests to `accounts.login`. `admin_required` also checks the current database role and returns 403 for a signed-in user who is not an admin. Keep the Blueprint route decorator outermost, then the authorization decorator, then `@csrf_required` for a form-writing handler.
+
+- **Catalogue.** Wrap movie listing, searching, filtering, and detail handlers with `@login_required`. Wrap creation, editing, runtime correction, and deactivation handlers with `@admin_required`. Add `@csrf_required` to every form-writing handler.
+- **Social.** For a party join handler, use `@bp.post("/parties/join")`, then `@login_required`, then `@csrf_required`. Inside, use `g.user["id"]` as the joining member. For a host action, also compare that ID with the stored host ID.
+- **Activity.** For a watchlist page, use `@bp.get("/watchlist")` and `@login_required`. Query with `g.user["id"]` as the watchlist owner. For progress and other mutations, also apply `@csrf_required` and bind the owner ID in the write query.
+
+For example, a Catalogue admin handler would start with:
+
+```python
+@bp.post("/<int:movie_id>/deactivate")
+@admin_required
+@csrf_required
+def deactivate_movie(movie_id):
+    # The catalogue module supplies this operation.
+    return deactivate_and_redirect(movie_id)
+```
+
+Templates can call `csrf_token()` directly. For Python code, the import is `from app.csrf import csrf_token`. Add this field to each POST form:
+
+```html
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+```
+
+Keep server-side authorization and CSRF checks even if the template hides the corresponding form. Authentication is shared across modules. Each feature owner still applies the decorators and checks ownership in their own routes.
+
+### Test authentication in a separate database
+
+1. Use a VS Code PowerShell terminal. Prepare an initialized disposable schema such as `couch_potato_test` and verify `couch_app` has CRUD access to it. Use a fresh browser profile or private window to avoid sharing cookies with your regular local app.
+
+   ```powershell
+   .\.venv\Scripts\Activate.ps1
+   $env:DB_NAME = "couch_potato_test"
+   $env:SESSION_COOKIE_SECURE = "false"
+   python -m flask --app app routes
+   python -m flask --app app run --port 5001
+   ```
+
+   The process-level `DB_NAME` takes precedence over the value in `.env`. Keep the remaining connection settings and secret in your private local configuration.
+
+2. Visit `http://127.0.0.1:5001/account/register`. Register a disposable identity such as `auth-demo@example.test` using a new password you use only for testing. Confirm the redirect to sign-in. Run this read-only check in Workbench with the test schema selected:
+
+   ```sql
+   SELECT email, display_name, role, password_hash LIKE 'scrypt:%' AS uses_scrypt
+   FROM users
+   WHERE email = 'auth-demo@example.test';
+   ```
+
+   Expect one row with `role = 'user'` and `uses_scrypt = 1`. Try registering again with a differently cased email while signed out. Expect 409 and still one row. Try an invalid email, a short password, or mismatched confirmation and expect validation errors. To confirm role protection, add a hidden `role=admin` field with browser developer tools and register a second disposable identity. Its stored role should still be `user`.
+3. Try an incorrect password and an unknown email. Both should display the same error. Sign in using the correct password and an uppercase version of the email. Refresh the home page to verify the name persists. Sign out using the button. Opening `/account/logout` directly should return 405.
+4. In browser developer tools, remove or change the hidden CSRF field before submitting each authentication form. Try a non-ASCII token such as `é`, and try submitting an old form left open before signing in or out in another tab. Expect 400 and no account or session change from the invalid submission.
+5. In Workbench, change the role of a second disposable test user through an authorized test-only database operation. When a feature owner wires a protected route, verify guest redirect, ordinary-user 403 on admin routes, and admin access. Demote the test user while signed in and confirm the next request returns 403. Deleting an unused disposable account while signed in should make the next request a guest request. No existing module placeholder serves as an admin-only test route.
+6. Inspect the local cookie in the browser. Expect HttpOnly and SameSite=Lax. On an HTTPS deployment without the local override, also expect Secure. Stop Flask with Ctrl+C and remove the terminal overrides with `Remove-Item Env:DB_NAME, Env:SESSION_COOKIE_SECURE`.
+
+For a duplicate-registration race, open the registration form in two independent browser sessions and submit the same unused test email from both. Expect one success, one duplicate response, and exactly one row. In the session that got the duplicate response, register a different test email to confirm the failure did not prevent a subsequent registration.
+
+## Profile and favourite genres
+
+Signed-in users can open **Profile** at `/account/profile` to see their email, edit their display name, and save their favourite genres. Clear every checkbox and save to remove all favourites. Both forms use the signed-in user ID and require a CSRF token. A save accepts up to 128 submitted genre values and validates all selected IDs before replacing preferences in one transaction.
+
+The first-login prompt is browser-session based. It uses a temporary registration marker consumed at sign-in, with no durable account-level onboarding marker. **Skip for now** links to the home page and makes no database writes. Users can open Profile at any time, including if they registered in a different browser or lost the session before signing in.
+
+### Activity read contract
+
+From a protected Activity route, import `get_favourite_genre_ids` from `app.modules.accounts.queries` and call `get_favourite_genre_ids(g.user["id"])`. It returns a sorted list of integer IDs from `user_genres`. An empty list means the user has no saved favourites and recommendations can use the popularity fallback. A recommendation query can also join `user_genres` directly, scoped to `g.user["id"]`.
+
+### Test profiles in the separate database
+
+1. Start Flask with the PowerShell commands under **Test authentication in a separate database**. Confirm the terminal points to `couch_potato_test`, and seed that schema if it has no genres.
+2. Register a new disposable account and sign in in the same private browser window. Confirm you see the genre prompt. Select **Skip for now**, then open **Profile** and check that no genres are selected. Sign out and back in to check that the prompt is offered only once.
+3. Confirm your email is displayed. Save a new display name and check that the navigation updates. Try a blank name and confirm the saved name stays intact.
+4. Save two genres, reload, then remove one and save again. Clear both checkboxes and save to remove all favourites. Repeat with a second disposable account and confirm that one account's changes do not appear in the other.
+5. Save a valid genre, then edit a checkbox value in browser developer tools to an invalid value such as `-1` and submit it checked. Expect 400 and the original favourite to remain. Repeat after removing the hidden CSRF field. Sign out and visit `/account/profile` to verify the login redirect.
 
 ## Database setup
 
@@ -72,11 +168,33 @@ Foreign keys enforce valid parent IDs and restrict changes to referenced IDs. Ha
 
 - **Accounts.** Hash passwords, normalize and validate email, and assign the `user` role on the server during registration. Signed-in users can select their own favourite genres after registration.
 - **Catalogue and Activity.** Require an application `admin` for movie management. Use soft deletion and exclude inactive titles from discovery and recommendations. For runtime corrections, lock the movie row, update the runtime, and cap only progress values above the new runtime in the same transaction. Every progress writer must lock that same movie row before validating and writing progress. Roll back the whole operation on failure.
-- **Activity.** Read and write watchlists and progress only for the signed-in owner. Validate whole minutes from zero through the current runtime. Derive **Not Started** from an absent row or zero minutes, **In Progress** from positive minutes below runtime, and **Completed** from progress equal to runtime. Leave completed titles on the watchlist until manually removed. Allow resets to zero and preserve existing reviews. Lock and check the user's progress row in the same transaction as any review creation or edit, which requires positive progress.
+- **Activity.** Read and write watchlists and progress only for the signed-in owner. Validate whole minutes from zero through the current runtime. Derive **Not Started** from an absent row or zero minutes, **In Progress** from positive minutes below runtime, and **Completed** from progress at or above runtime. Normal writes must never exceed runtime. Leave completed titles on the watchlist until manually removed. Allow resets to zero and preserve existing reviews. Lock and check the user's progress row in the same transaction as any review creation or edit, which requires positive progress.
 - **Social.** Generate private room codes on the server and retry on a unique-key collision. Create a party only for an active movie and only at a future time. Lock the movie row while checking availability and creating the party, so deactivation and party creation are ordered consistently. Insert the host as a member in the creation transaction. The host counts toward capacity. Existing scheduled parties for inactive movies may proceed.
 - **Social joins and status.** Lock the party row first in a transaction before checking or changing membership, capacity, or status. Use current membership reads after acquiring the lock. Reject duplicate joins and joins when the party is full, cancelled, completed, or at or past its scheduled start. Only the host may cancel or reschedule a scheduled party. Any new scheduling time must be in the future. Only the host may mark a scheduled party completed, at or after its start.
 - **Recommendations.** Use active movies that match favourite genres. Rank by number of matching genres, then popularity, then movie ID. Popularity counts users with positive progress for that movie. Aggregate the genre matches and viewer counts separately. If the user has no favourites, rank active movies by popularity. Keep individual viewing records private.
 - **Shared database access.** Use `app.db.get_db()` and put feature queries in the owning module's `queries.py`. Bind query values separately with MySQL Connector's `%s` placeholders. Configure database sessions to use UTC so timestamp defaults and scheduling comparisons follow the same time standard.
+
+## Catalogue and admin
+
+Sign in to browse, search, filter, and open active movies at `/movies/`. Movie details display platform associations as demo availability and submit **Add to watchlist** to Activity. Social owns writes to platform associations.
+
+Admins can manage active and inactive titles at `/movies/admin/`. The add and edit forms use existing genres. Runtime correction has its own form. Deactivating a title removes it from catalogue discovery and recommendations while preserving its watchlist entries, progress, reviews, platform links, and watch parties.
+
+### Shared movie-row locking
+
+Catalogue locks the movie row by primary key with `SELECT ... FOR UPDATE` before editing its metadata or genres, correcting runtime, or changing active status. Genre edits hold shared locks on selected genre rows until commit. Runtime correction updates the movie and clamps excessive progress in the same transaction.
+
+Activity uses the same movie-first order before checking availability for a watchlist addition, validating progress, or locking a history row to save a review. Social party creation must lock that same movie row before checking that it is active and hold the lock through the party and host-membership insert. Existing parties can proceed after deactivation. Keep checks and writes on the same connection and commit once, or roll back on failure.
+
+### Live catalogue checks
+
+Start Flask with the PowerShell commands under **Test authentication in a separate database** and use disposable accounts in `couch_potato_test`. Use the same authorized test-only admin provisioning process described there.
+
+1. As a normal user, search and filter the seeded catalogue, open a movie, and use **Add to watchlist**. Verify that the admin pages return 403.
+2. As an admin, create a movie with two genres. Edit the metadata and change the genres. Submit invalid input and confirm the previously saved data is intact.
+3. Record test progress below, at, and above a proposed lower runtime. Correct the runtime and verify that only progress above the new runtime was reduced. Increase the runtime and confirm the recorded minutes stay the same.
+4. Deactivate the movie and confirm it disappears from search, direct catalogue details, and recommendations. Verify that existing activity and party records remain. Reactivate the movie and confirm it returns.
+5. With two test connections, run a runtime correction concurrently with a progress update for the same movie. Confirm the second writer waits for the movie lock and the final progress never exceeds the committed runtime. Once Social's creation route is integrated, test party creation against deactivation in both lock orders.
 
 ## Team workflow
 
