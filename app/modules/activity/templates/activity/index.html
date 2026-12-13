@@ -1,22 +1,8 @@
 {% extends "base.html" %}
-{% block title %}My Activity | Couch Potato{% endblock %}
+
+{% block title %}Watchlist and viewing activity | Couch Potato{% endblock %}
+
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('activity.static', filename='activity.css') }}">
-<header class="module-heading">
-  <div class="brand">🍿 Couch Potato</div>
-  
-<nav class="top-nav" aria-label="Main navigation">
-  <a href="{{ url_for('home') }}" class="{{ 'active' if active_module == 'home' else '' }}">Home</a>
-  <a href="{{ url_for('catalogue.index') }}" class="{{ 'active' if active_module == 'catalogue' else '' }}">Movies</a>
-  <a href="{{ url_for('activity.index') }}" class="{{ 'active' if active_module == 'activity' else '' }}">My Activity</a>
-  <a href="{{ url_for('social.index') }}" class="{{ 'active' if active_module == 'social' else '' }}">Social</a>
-  <a href="{{ url_for('accounts.index') }}" class="{{ 'active' if active_module == 'accounts' else '' }}">Account</a>
-</nav>
-</header>
-<section class="card">
-  <span class="tag">YOUR MOVIE JOURNEY</span>
-  <h1>My Activity</h1>
-  <p>Your watchlist and viewing activity will live here. Your next movie-night adventure starts soon!</p>
-  <div class="empty-state">🍿 Nothing to show just yet. Add movies to your watchlist and they'll appear here.</div>
-</section>
+<h1>Watchlist and viewing activity</h1>
+<p>This module is under development.</p>
 {% endblock %}
