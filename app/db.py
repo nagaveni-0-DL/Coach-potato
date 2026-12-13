@@ -21,6 +21,7 @@ def get_db():
             user=config["DB_USER"],
             password=config["DB_PASSWORD"],
             database=config["DB_NAME"],
+            time_zone="+00:00",
         )
     return g.db
 
