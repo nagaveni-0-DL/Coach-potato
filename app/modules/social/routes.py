@@ -1,252 +1,159 @@
+import re
+from datetime import datetime, timedelta, timezone
 
-from flask import render_template, request, redirect, url_for, flash
-from datetime import datetime
-from uuid import uuid4
+from flask import flash, g, redirect, render_template, request, url_for
 
-from ... import db
+from ...csrf import csrf_required
+from ...db import get_db
+from ..accounts.auth import login_required
 from . import bp, queries
 
 
-# Display Social Module
+MAX_ID = 4_294_967_295
+INDIA_TIME = timezone(timedelta(hours=5, minutes=30), "IST")
+LOCAL_SCHEDULE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}")
+ROOM_CODE = re.compile(r"[0-9A-Fa-f]{12}")
+
+
+def _number(field, minimum, maximum, message):
+    values = request.form.getlist(field)
+    if len(values) == 1 and re.fullmatch(r"[0-9]{1,10}", values[0]):
+        value = int(values[0])
+        if minimum <= value <= maximum:
+            return value
+    raise queries.SocialError(message)
+
+
+def _path_id(value):
+    if not 1 <= value <= MAX_ID:
+        raise queries.SocialError("Invalid selection.")
+    return value
+
+
+def _scheduled_at():
+    values = request.form.getlist("scheduled_at")
+    if len(values) == 1 and LOCAL_SCHEDULE.fullmatch(values[0]):
+        try:
+            local = datetime.strptime(values[0], "%Y-%m-%dT%H:%M").replace(tzinfo=INDIA_TIME)
+            return local.astimezone(timezone.utc).replace(tzinfo=None)
+        except (ValueError, OverflowError):
+            pass
+    raise queries.SocialError("Enter a valid date and time in India Standard Time.")
+
+
+def _submit(operation, success):
+    try:
+        operation()
+    except queries.SocialError as error:
+        flash(str(error), "error")
+    else:
+        flash(success, "success")
+    return redirect(url_for("social.index"), code=303)
+
+
 @bp.get("/")
+@login_required
 def index():
-    connection = db.get_db()
-
-    movies = queries.get_active_movies(connection)
-    platforms = queries.get_platforms(connection)
-    parties = queries.get_watch_parties(connection)
-    subscriptions = queries.get_user_subscriptions(connection, 1)
-
+    connection = get_db()
+    user_id = g.user["id"]
+    parties = queries.get_watch_parties(connection, user_id)
+    now = queries.utc_now()
+    for party in parties:
+        local = party["scheduled_at"].replace(tzinfo=timezone.utc).astimezone(INDIA_TIME)
+        party["local_start"] = local.isoformat(timespec="minutes")
+        party["can_manage"] = party["host_user_id"] == user_id and party["status"] == "scheduled"
+        party["has_started"] = party["scheduled_at"] <= now
     return render_template(
         "social/index.html",
-        movies=movies,
-        platforms=platforms,
+        movies=queries.get_active_movies(connection),
+        platforms=queries.get_platforms(connection),
         parties=parties,
-        subscriptions=subscriptions,
+        subscriptions=queries.get_user_subscriptions(connection, user_id),
     )
 
 
-# Create Watch Party
 @bp.post("/create")
+@login_required
+@csrf_required
 def create_party():
-    connection = db.get_db()
+    def create():
+        titles = request.form.getlist("title")
+        title = titles[0].strip() if len(titles) == 1 else ""
+        if not 1 <= len(title) <= 120:
+            raise queries.SocialError("Enter a party title of 1 to 120 characters.")
+        movie_id = _number("movie_id", 1, MAX_ID, "Please select an active movie.")
+        capacity = _number("max_members", 2, 20, "Maximum members must be between 2 and 20.")
+        scheduled_at = _scheduled_at()
+        queries.create_watch_party(get_db(), g.user["id"], movie_id, title, capacity, scheduled_at)
 
-    try:
-        title = request.form.get("title", "").strip()
-        movie_id = int(request.form.get("movie_id", 0))
-        max_members = int(request.form.get("max_members", 0))
-
-        scheduled_at = datetime.strptime(
-            request.form.get("scheduled_at", ""),
-            "%Y-%m-%dT%H:%M"
-        )
-
-        if not title or len(title) > 150:
-            raise ValueError("Enter a valid party title.")
-
-        if max_members < 2 or max_members > 20:
-            raise ValueError("Maximum members must be between 2 and 20.")
-
-        movie = queries.get_movie_by_id(connection, movie_id)
-
-        if not movie or not movie["is_active"]:
-            raise ValueError("Please select an active movie.")
-
-        if scheduled_at <= datetime.now():
-            raise ValueError("Choose a future date and time.")
-
-        room_code = uuid4().hex[:12].upper()
-
-        queries.create_watch_party(
-            connection,
-            1,
-            movie_id,
-            title,
-            room_code,
-            max_members,
-            scheduled_at,
-        )
-
-        flash(f"Watch party created! Room code: {room_code}", "success")
-
-    except (ValueError, TypeError) as error:
-        flash(str(error), "error")
-
-    except Exception as error:
-        print("CREATE PARTY ERROR:", repr(error))
-        flash("Could not create watch party. Check PowerShell for the error.", "error")
-
-    return redirect(url_for("social.index"))
+    return _submit(create, "Watch party created.")
 
 
-# Join Watch Party
 @bp.post("/join")
+@login_required
+@csrf_required
 def join_party():
-    connection = db.get_db()
+    def join():
+        codes = request.form.getlist("room_code")
+        code = codes[0].strip() if len(codes) == 1 else ""
+        if not ROOM_CODE.fullmatch(code):
+            raise queries.SocialError("Enter a valid 12-character room code.")
+        queries.join_watch_party(get_db(), g.user["id"], code.upper())
 
-    try:
-        room_code = request.form.get("room_code", "").strip().upper()
-
-        if len(room_code) != 12:
-            raise ValueError("Enter a valid 12-character room code.")
-
-        party = queries.get_party_by_room_code(connection, room_code)
-
-        if not party:
-            raise ValueError("Watch party not found.")
-
-        if party["status"] != "scheduled":
-            raise ValueError("This watch party is not available.")
-
-        if party["scheduled_at"] <= datetime.now():
-            raise ValueError("This watch party has already started.")
-
-        if party["member_count"] >= party["max_members"]:
-            raise ValueError("This watch party is full.")
-
-        # Temporary test participant ID
-        user_id = 2
-
-        if queries.is_party_member(connection, party["id"], user_id):
-            raise ValueError("You have already joined this party.")
-
-        queries.add_party_member(connection, party["id"], user_id)
-
-        flash("Successfully joined the watch party!", "success")
-
-    except (ValueError, TypeError) as error:
-        flash(str(error), "error")
-
-    except Exception as error:
-        print("JOIN PARTY ERROR:", repr(error))
-        flash("Could not join the watch party. Check PowerShell for the error.", "error")
-
-    return redirect(url_for("social.index"))
+    return _submit(join, "Successfully joined the watch party.")
 
 
-# Reschedule Watch Party
 @bp.post("/reschedule/<int:party_id>")
+@login_required
+@csrf_required
 def reschedule_party(party_id):
-    connection = db.get_db()
+    def reschedule():
+        selection = _path_id(party_id)
+        scheduled_at = _scheduled_at()
+        queries.reschedule_watch_party(get_db(), selection, g.user["id"], scheduled_at)
 
-    try:
-        scheduled_at = datetime.strptime(
-            request.form.get("scheduled_at", ""),
-            "%Y-%m-%dT%H:%M"
-        )
-
-        if scheduled_at <= datetime.now():
-            raise ValueError("Choose a future date and time.")
-
-        party = queries.get_party_by_id(connection, party_id)
-
-        if not party:
-            raise ValueError("Watch party not found.")
-
-        if party["host_user_id"] != 1:
-            raise ValueError("Only the host can reschedule this party.")
-
-        if party["status"] != "scheduled":
-            raise ValueError("Only scheduled parties can be rescheduled.")
-
-        queries.reschedule_watch_party(
-            connection, party_id, 1, scheduled_at
-        )
-
-        flash("Watch party rescheduled successfully!", "success")
-
-    except (ValueError, TypeError) as error:
-        flash(str(error), "error")
-
-    except Exception as error:
-        print("RESCHEDULE ERROR:", repr(error))
-        flash("Could not reschedule the party.", "error")
-
-    return redirect(url_for("social.index"))
+    return _submit(reschedule, "Watch party rescheduled.")
 
 
-# Cancel Watch Party
 @bp.post("/cancel/<int:party_id>")
+@login_required
+@csrf_required
 def cancel_party(party_id):
-    connection = db.get_db()
+    def cancel():
+        selection = _path_id(party_id)
+        queries.finish_watch_party(get_db(), selection, g.user["id"], "cancelled")
 
-    try:
-        party = queries.get_party_by_id(connection, party_id)
-
-        if not party:
-            raise ValueError("Watch party not found.")
-
-        if party["host_user_id"] != 1:
-            raise ValueError("Only the host can cancel this party.")
-
-        if party["status"] != "scheduled":
-            raise ValueError("This party cannot be cancelled.")
-
-        queries.cancel_watch_party(connection, party_id, 1)
-
-        flash("Watch party cancelled successfully!", "success")
-
-    except ValueError as error:
-        flash(str(error), "error")
-
-    except Exception as error:
-        print("CANCEL ERROR:", repr(error))
-        flash("Could not cancel the party.", "error")
-
-    return redirect(url_for("social.index"))
+    return _submit(cancel, "Watch party cancelled.")
 
 
-# Add Streaming Subscription
+@bp.post("/complete/<int:party_id>")
+@login_required
+@csrf_required
+def complete_party(party_id):
+    def complete():
+        selection = _path_id(party_id)
+        queries.finish_watch_party(get_db(), selection, g.user["id"], "completed")
+
+    return _submit(complete, "Watch party completed.")
+
+
 @bp.post("/subscribe")
+@login_required
+@csrf_required
 def subscribe():
-    connection = db.get_db()
+    def add():
+        platform_id = _number("platform_id", 1, MAX_ID, "Please select a valid platform.")
+        queries.add_subscription(get_db(), g.user["id"], platform_id)
 
-    try:
-        platform_id = int(request.form.get("platform_id", 0))
-
-        platform = next(
-            (
-                p for p in queries.get_platforms(connection)
-                if p["id"] == platform_id
-            ),
-            None
-        )
-
-        if not platform:
-            raise ValueError("Please select a valid platform.")
-
-        # Temporary test user ID
-        queries.add_subscription(connection, 1, platform_id)
-
-        flash("Subscription added successfully!", "success")
-
-    except ValueError as error:
-        flash(str(error), "error")
-
-    except Exception as error:
-        print("SUBSCRIPTION ERROR:", repr(error))
-        flash("Subscription already exists or could not be added.", "error")
-
-    return redirect(url_for("social.index"))
+    return _submit(add, "Subscription added.")
 
 
-# Remove Streaming Subscription
 @bp.post("/unsubscribe/<int:platform_id>")
+@login_required
+@csrf_required
 def unsubscribe(platform_id):
-    connection = db.get_db()
+    def remove():
+        selection = _path_id(platform_id)
+        queries.remove_subscription(get_db(), g.user["id"], selection)
 
-    try:
-        deleted = queries.remove_subscription(
-            connection, 1, platform_id
-        )
-
-        if deleted:
-            flash("Subscription removed successfully!", "success")
-        else:
-            flash("Subscription not found.", "error")
-
-    except Exception as error:
-        print("UNSUBSCRIBE ERROR:", repr(error))
-        flash("Could not remove subscription.", "error")
-
-    return redirect(url_for("social.index"))
+    return _submit(remove, "Subscription removed.")
