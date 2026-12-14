@@ -1,13 +1,63 @@
 {% extends "base.html" %}
+{% block main_class %} club-home{% endblock %}
+
+{% macro icon(name) %}
+<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+    {% if name == "film" %}
+        <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>
+    {% elif name == "activity" %}
+        <path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z"/><path d="M9 8h6m-6 4h6"/>
+    {% elif name == "spark" %}
+        <path d="M12 3c.8 5.2 3.8 8.2 9 9-5.2.8-8.2 3.8-9 9-.8-5.2-3.8-8.2-9-9 5.2-.8 8.2-3.8 9-9Z"/>
+    {% elif name == "chart" %}
+        <path d="M4 4v16h16M8 15v-3m5 3V8m5 7V5"/>
+    {% elif name == "people" %}
+        <circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v2"/>
+    {% else %}
+        <path d="M4 12h15m-6-6 6 6-6 6"/>
+    {% endif %}
+</svg>
+{% endmacro %}
 
 {% block content %}
-<h1>Couch Potato</h1>
-<nav aria-label="Project modules">
-    <ul>
-        <li><a href="{{ url_for('accounts.index') }}">Accounts and profiles</a></li>
-        <li><a href="{{ url_for('catalogue.index') }}">Movie catalogue</a></li>
-        <li><a href="{{ url_for('social.index') }}">Watch parties and subscriptions</a></li>
-        <li><a href="{{ url_for('activity.index') }}">Watchlist and viewing activity</a></li>
-    </ul>
-</nav>
+<section class="home-hero" aria-labelledby="hero-title">
+    <div class="home-hero-copy">
+        <p class="home-kicker entrance"><span aria-hidden="true"></span> The social movie club</p>
+        <h1 id="hero-title" class="entrance">Movie night<br><em>starts here.</em></h1>
+        <p class="home-lede entrance">Find your next film, keep track of what you watch, and bring friends together for a screening.</p>
+        <div class="home-actions entrance">
+            <a class="club-button" href="{{ url_for('catalogue.index') }}">Browse Catalogue {{ icon("arrow") }}</a>
+            <a class="club-button club-button-outline" href="{{ url_for('social.index') }}">Watch Parties</a>
+        </div>
+        <p class="home-tagline entrance">Watch. Track. Connect.</p>
+    </div>
+    <div class="home-hero-art entrance">
+        <img src="{{ url_for('static', filename='images/cinema-hero.jpg') }}" width="1122" height="1402" alt="" fetchpriority="high">
+    </div>
+</section>
+
+<section class="home-explore" aria-labelledby="explore-title">
+    <header class="home-section-heading">
+        <h2 id="explore-title">Explore the club</h2>
+    </header>
+    {% set destinations = [
+        ('catalogue.index', 'film', 'Catalogue', 'Find a film for tonight.'),
+        ('activity.index', 'activity', 'Activity', 'Manage your watchlist and pick up where you left off.'),
+        ('activity.recommendations', 'spark', 'Recommendations', 'Discover films based on your favourite genres.'),
+        ('activity.statistics', 'chart', 'Statistics', 'See how your viewing habits add up.'),
+        ('social.index', 'people', 'Watch Parties', 'Host a screening or join with a private room code.')
+    ] %}
+    <div class="home-destinations">
+        {% for endpoint, symbol, label, description in destinations %}
+        <a class="home-destination club-card" href="{{ url_for(endpoint) }}">
+            <span class="home-destination-icon">{{ icon(symbol) }}</span>
+            <div>
+                <h3>{{ label }}</h3>
+                <p>{{ description }}</p>
+            </div>
+            <span class="home-destination-arrow">{{ icon("arrow") }}</span>
+        </a>
+        {% endfor %}
+    </div>
+</section>
 {% endblock %}

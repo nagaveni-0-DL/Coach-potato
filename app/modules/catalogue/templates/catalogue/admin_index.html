@@ -1,20 +1,24 @@
 {% extends "base.html" %}
-{% block title %}Manage movies | Couch Potato{% endblock %}
+{% block title %}Manage movies | couchpotato.{% endblock %}
 {% block content %}
-<p><a href="{{ url_for('catalogue.index') }}">Back to catalogue</a></p>
-<h1>Manage movies</h1>
-<p><a href="{{ url_for('catalogue.create_movie') }}">Add a movie</a></p>
+<p><a href="{{ url_for('catalogue.index') }}">← Back to catalogue</a></p>
+<header class="club-page-header">
+    <div><p class="club-kicker">Catalogue administration</p><h1>Manage movies</h1></div>
+    <a class="club-button" href="{{ url_for('catalogue.create_movie') }}">Add a movie</a>
+</header>
 {% if movies %}
-<ul>
+<ul class="club-list club-panel">
     {% for movie in movies %}
-    <li>
-        <a href="{{ url_for('catalogue.edit_movie', movie_id=movie.id) }}">{{ movie.title }}</a>
-        {% if movie.release_year %}({{ movie.release_year }}){% endif %}
-        · {{ "Active" if movie.is_active else "Inactive" }}
+    <li class="club-list-row">
+        <div><strong>{{ movie.title }}</strong><br><span class="club-muted">{% if movie.release_year %}{{ movie.release_year }} · {% endif %}{{ movie.runtime_minutes }} min</span></div>
+        <div class="club-actions">
+            <span class="club-tag{% if movie.is_active %} club-tag-green{% endif %}">{{ "Active" if movie.is_active else "Inactive" }}</span>
+            <a class="club-button club-button-outline club-button-small" href="{{ url_for('catalogue.edit_movie', movie_id=movie.id) }}" aria-label="Edit {{ movie.title }}">Edit</a>
+        </div>
     </li>
     {% endfor %}
 </ul>
 {% else %}
-<p>No movies have been added yet.</p>
+<p class="club-panel">No movies have been added yet.</p>
 {% endif %}
 {% endblock %}

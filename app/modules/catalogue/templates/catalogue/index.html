@@ -1,36 +1,42 @@
 {% extends "base.html" %}
-
-{% block title %}Movie catalogue | Couch Potato{% endblock %}
-
+{% from "components/movie_artwork.html" import poster %}
+{% block title %}Movie catalogue | couchpotato.{% endblock %}
 {% block content %}
-<h1>Movie catalogue</h1>
-{% if is_admin %}<p><a href="{{ url_for('catalogue.admin_index') }}">Manage movies</a></p>{% endif %}
-<form method="get" action="{{ url_for('catalogue.index') }}">
-    <label for="q">Search by title</label>
-    <input id="q" name="q" type="search" maxlength="255" value="{{ search }}">
-    <label for="genre_id">Genre</label>
-    <select id="genre_id" name="genre_id">
+<header class="club-page-header">
+    <div><p class="club-kicker">Find your next film</p><h1>Movie catalogue</h1></div>
+    {% if is_admin %}<a class="club-button club-button-outline" href="{{ url_for('catalogue.admin_index') }}">Manage movies</a>{% endif %}
+</header>
+<form class="club-panel catalogue-filter" method="get" action="{{ url_for('catalogue.index') }}">
+    <label>Search by title<input id="q" name="q" type="search" maxlength="255" value="{{ search }}"></label>
+    <label>Genre<select id="genre_id" name="genre_id">
         <option value="">All genres</option>
         {% for genre in genres %}
         <option value="{{ genre.id }}"{% if genre.id == genre_id %} selected{% endif %}>{{ genre.name }}</option>
         {% endfor %}
-    </select>
-    <button type="submit">Search</button>
-    <a href="{{ url_for('catalogue.index') }}">Clear filters</a>
+    </select></label>
+    <div class="club-actions">
+        <button type="submit">Search</button>
+        <a class="club-button club-button-outline" href="{{ url_for('catalogue.index') }}">Clear filters</a>
+    </div>
 </form>
 {% if error %}
-<p role="alert">{{ error }}</p>
+<p class="club-notice club-notice-error" role="alert">{{ error }}</p>
 {% elif movies %}
-<ul>
+<ul class="movie-poster-grid">
     {% for movie in movies %}
     <li>
-        <a href="{{ url_for('catalogue.details', movie_id=movie.id) }}">{{ movie.title }}</a>
-        {% if movie.release_year %}({{ movie.release_year }}){% endif %}
-        · {{ movie.runtime_minutes }} min
+        <a class="club-card movie-tile" href="{{ url_for('catalogue.details', movie_id=movie.id) }}">
+            {{ poster(movie.poster_url) }}
+            <div class="movie-tile-copy">
+                <h2>{{ movie.title }}</h2>
+                <p>{% if movie.release_year %}{{ movie.release_year }} · {% endif %}{{ movie.runtime_minutes }} min</p>
+                <span class="movie-tile-action">Film details <span aria-hidden="true">→</span></span>
+            </div>
+        </a>
     </li>
     {% endfor %}
 </ul>
 {% else %}
-<p>No active movies match your search.</p>
+<p class="club-panel">No active movies match your search.</p>
 {% endif %}
 {% endblock %}

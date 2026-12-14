@@ -1,5 +1,34 @@
 .venv/
+venv/
 .env
+.env.*
+!.env.example
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .vscode/
+
+# Local logs and temporary files
+*.log
+*.log.*
+/logs/
+/tmp/
+/temp/
+*.tmp
+*.bak
+*.bak.*
+*.swp
+*~
+
+# Database exports and backups. Keep numbered source scripts under sql/.
+/backup/
+/backups/
+/dumps/
+*.dump
+*.dump.*
+*.sql.gz
+*.sql.zip
+*backup*.sql
+*dump*.sql

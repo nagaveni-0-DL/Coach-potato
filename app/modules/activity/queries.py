@@ -49,7 +49,7 @@ def list_watchlist(user_id):
         cursor.execute(
             """
             SELECT movie.id, movie.title, movie.release_year, movie.is_active,
-                   movie.runtime_minutes, watchlist.added_at,
+                   movie.runtime_minutes, movie.poster_url, watchlist.added_at,
                    COALESCE(history.minutes_watched, 0) AS minutes_watched,
                    -- Progress at or above a positive runtime counts as completed.
                    CASE
@@ -97,103 +97,24 @@ def list_active_movies():
         cursor.close()
 
 
+def _read_activity_report(statement, user_id):
+    with get_db().cursor(dictionary=True) as cursor:
+        cursor.execute(statement, (user_id,))
+        rows = cursor.fetchall()
+        # CALL can leave a trailing status result on the shared connection.
+        while cursor.nextset():
+            if cursor.with_rows:
+                cursor.fetchall()
+        return rows
+
+
 def list_recommendations(user_id):
-    connection = get_db()
-    cursor = connection.cursor(dictionary=True)
-    try:
-        cursor.execute(
-            """
-            WITH user_favorites AS (
-                SELECT genre_id
-                FROM user_genres
-                WHERE user_id = %s
-            ),
-            favorite_count AS (
-                SELECT COUNT(*) AS total
-                FROM user_favorites
-            ),
-            genre_matches AS (
-                SELECT movie_genres.movie_id,
-                       COUNT(DISTINCT movie_genres.genre_id) AS match_count
-                FROM movie_genres
-                JOIN user_favorites
-                    ON user_favorites.genre_id = movie_genres.genre_id
-                GROUP BY movie_genres.movie_id
-            ),
-            popularity AS (
-                SELECT movie_id, COUNT(DISTINCT user_id) AS viewer_count
-                FROM watch_history
-                WHERE minutes_watched > 0
-                GROUP BY movie_id
-            )
-            SELECT movie.id, movie.title, movie.release_year,
-                   movie.synopsis, movie.poster_url,
-                   COALESCE(genre_matches.match_count, 0) AS matching_genres,
-                   COALESCE(popularity.viewer_count, 0) AS popularity,
-                   favorite_count.total > 0 AS has_favorite_genres
-            FROM movies AS movie
-            CROSS JOIN favorite_count
-            LEFT JOIN genre_matches
-                ON genre_matches.movie_id = movie.id
-            LEFT JOIN popularity
-                ON popularity.movie_id = movie.id
-            WHERE movie.is_active = 1
-                AND (
-                    favorite_count.total = 0
-                    OR COALESCE(genre_matches.match_count, 0) > 0
-                )
-            ORDER BY
-                CASE
-                    WHEN favorite_count.total > 0
-                        THEN COALESCE(genre_matches.match_count, 0)
-                    ELSE 0
-                END DESC,
-                COALESCE(popularity.viewer_count, 0) DESC,
-                movie.id
-            """,
-            (user_id,),
-        )
-        return cursor.fetchall()
-    finally:
-        cursor.close()
+    return _read_activity_report("CALL get_personal_movie_recommendations(%s)", user_id)
 
 
 def get_viewing_statistics(user_id):
-    connection = get_db()
-    cursor = connection.cursor(dictionary=True)
-    try:
-        cursor.execute(
-            """
-            SELECT COUNT(
-                       CASE WHEN history.minutes_watched > 0 THEN 1 END
-                   ) AS movies_started,
-                   COALESCE(
-                       SUM(
-                           CASE
-                               WHEN history.minutes_watched > 0
-                                   THEN history.minutes_watched
-                               ELSE 0
-                           END
-                       ),
-                       0
-                   ) AS total_minutes_watched,
-                   COUNT(
-                       CASE
-                           WHEN movie.runtime_minutes IS NOT NULL
-                               AND movie.runtime_minutes > 0
-                               AND history.minutes_watched >= movie.runtime_minutes
-                               THEN 1
-                       END
-                   ) AS completed_movies
-            FROM watch_history AS history
-            JOIN movies AS movie ON movie.id = history.movie_id
-            WHERE history.user_id = %s
-            """,
-            (user_id,),
-        )
-        return cursor.fetchone()
-    finally:
-        cursor.close()
+    rows = _read_activity_report("CALL get_personal_viewing_statistics(%s)", user_id)
+    return rows[0] if rows else None
 
 
 def movie_is_active(movie_id):
