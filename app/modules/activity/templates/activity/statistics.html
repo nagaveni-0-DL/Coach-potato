@@ -1,47 +1,31 @@
 {% extends "base.html" %}
-
-{% block title %}Viewing statistics | Couch Potato{% endblock %}
+{% block title %}Viewing statistics | couchpotato.{% endblock %}
 
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('activity.static', filename='activity.css') }}">
 <div class="activity-page">
-    <header class="page-heading">
-        <p class="eyebrow">The joy you’ve watched so far</p>
-        <h1>Viewing Stats <span aria-hidden="true">📽️</span></h1>
-        <p>A little look back at your movie moments.</p>
-    </header>
-
+    <header class="page-heading"><p class="eyebrow">Your viewing history</p><h1>Viewing statistics</h1></header>
     <nav class="activity-nav" aria-label="Activity pages">
         <a href="{{ url_for('activity.index') }}">My Activity</a>
         <a href="{{ url_for('activity.recommendations') }}">Recommendations</a>
         <a href="{{ url_for('activity.statistics') }}" aria-current="page">Viewing Stats</a>
     </nav>
-
-    <section class="stats-banner" aria-label="Viewing summary">
-        <span class="stats-banner-icon" aria-hidden="true">🌟</span>
-        <div>
-            <p class="eyebrow">Your movie-night magic</p>
-            <h2>Every minute is a little escape.</h2>
-            <p>Keep discovering stories, one cozy watch at a time!</p>
-        </div>
-    </section>
-
     <dl class="stats-grid">
-        <div class="stat-card stat-card--movies">
-            <dt><span aria-hidden="true">🎬</span> Movies started</dt>
-            <dd>{{ statistics.movies_started }}</dd>
-            <p>Stories you’ve pressed play on</p>
-        </div>
-        <div class="stat-card stat-card--minutes">
-            <dt><span aria-hidden="true">⏰</span> Minutes watched</dt>
-            <dd>{{ statistics.total_minutes_watched }}</dd>
-            <p>Time well spent in another world</p>
-        </div>
-        <div class="stat-card stat-card--completed">
-            <dt><span aria-hidden="true">🍿</span> Completed movies</dt>
-            <dd>{{ statistics.completed_movies }}</dd>
-            <p>Stories watched all the way through</p>
-        </div>
+        <div class="stat-card"><dt>Movies started</dt><dd>{{ statistics.movies_started }}</dd></div>
+        <div class="stat-card"><dt>Minutes watched</dt><dd>{{ statistics.total_minutes_watched }}</dd></div>
+        <div class="stat-card"><dt>Completed movies</dt><dd>{{ statistics.completed_movies }}</dd></div>
     </dl>
+    <section class="club-panel stats-completion">
+        <h2>Completion</h2>
+        {% if statistics.movies_started %}
+        {% set finished = statistics.completed_movies %}
+        {% set started = statistics.movies_started %}
+        <p><strong>{{ ((100 * finished) / started) | round | int }}%</strong> · {{ finished }} of {{ started }} started movies completed</p>
+        <progress value="{{ finished }}" max="{{ started }}" aria-label="Completed movies out of movies started">{{ finished }} of {{ started }}</progress>
+        {% else %}
+        <p>Start tracking a film to see your completion rate.</p>
+        <a href="{{ url_for('catalogue.index') }}">Browse the catalogue</a>
+        {% endif %}
+    </section>
 </div>
 {% endblock %}

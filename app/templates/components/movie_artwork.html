@@ -1,0 +1,8 @@
+{% macro poster(url=None) -%}
+<div class="movie-artwork" aria-hidden="true">
+    <span class="movie-artwork-mark"></span>
+    {% if url %}
+    <img src="{{ url }}" alt="" width="360" height="540" loading="lazy" decoding="async" data-movie-poster>
+    {% endif %}
+</div>
+{%- endmacro %}

@@ -30,7 +30,7 @@ def list_movies(search="", genre_id=None, *, include_inactive=False):
         cursor.execute(
             f"""
             SELECT movie.id, movie.title, movie.release_year,
-                   movie.runtime_minutes, movie.is_active
+                   movie.runtime_minutes, movie.is_active, movie.poster_url
             FROM movies AS movie
             {where}
             ORDER BY movie.title, movie.id
@@ -44,7 +44,7 @@ def get_movie(movie_id, *, include_inactive=False):
     with get_db().cursor(dictionary=True) as cursor:
         cursor.execute(
             """
-            SELECT id, title, release_year, runtime_minutes, synopsis, is_active
+            SELECT id, title, release_year, runtime_minutes, synopsis, is_active, poster_url
             FROM movies
             WHERE id = %s AND (is_active = TRUE OR %s)
             """,

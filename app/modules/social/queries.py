@@ -59,6 +59,7 @@ def get_watch_parties(connection, user_id):
             SELECT party.id, party.title, party.host_user_id, party.status,
                    CASE WHEN party.host_user_id = %s THEN party.room_code END AS room_code,
                    party.max_members, party.scheduled_at, movie.title AS movie_title,
+                   movie.poster_url,
                    (SELECT COUNT(*) FROM party_members
                     WHERE party_id = party.id) AS member_count
             FROM watch_parties AS party

@@ -1,173 +1,121 @@
-
 {% extends "base.html" %}
-
-{% block title %}Watch Parties and Subscriptions | Couch Potato{% endblock %}
-
+{% from "components/movie_artwork.html" import poster %}
+{% block title %}Watch Parties and Subscriptions | couchpotato.{% endblock %}
 {% block content %}
+<header class="club-page-header">
+    <div><p class="club-kicker">Watch together</p><h1>Watch Parties</h1><p class="club-muted">Host a private screening or join friends with a room code.</p></div>
+</header>
+<div class="social-tools">
+    <section class="club-panel">
+        <h2>Create a party</h2>
+        <form class="club-form" method="post" action="{{ url_for('social.create_party') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label>Party title<input type="text" name="title" maxlength="120" required></label>
+            <label>Movie<select name="movie_id" required>
+                <option value="">Choose a movie</option>
+                {% for movie in movies %}<option value="{{ movie.id }}">{{ movie.title }}{% if movie.release_year %} ({{ movie.release_year }}){% endif %}</option>{% endfor %}
+            </select></label>
+            {% if not movies %}<p class="club-muted">No active movies are available.</p>{% endif %}
+            <div class="club-form-pair">
+                <label>Maximum members<input type="number" name="max_members" min="2" max="20" value="5" required></label>
+                <label>Start time · IST (UTC+05:30)<input type="datetime-local" name="scheduled_at" required></label>
+            </div>
+            <button type="submit">Create watch party</button>
+        </form>
+    </section>
+    <section class="club-panel">
+        <h2>Join a party</h2>
+        <form class="club-form" method="post" action="{{ url_for('social.join_party') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label>Room code<input type="text" name="room_code" minlength="12" maxlength="12"
+                                   pattern="[0-9A-Fa-f]{12}" autocapitalize="characters" spellcheck="false" required></label>
+            <button type="submit">Join watch party</button>
+        </form>
+    </section>
+</div>
 
-<h1>Watch Parties and Subscriptions</h1>
-
-<h2>Create Watch Party</h2>
-
-<form method="POST" action="{{ url_for('social.create_party') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label>Party Title:</label><br>
-    <input type="text" name="title" maxlength="120" required>
-    <br><br>
-
-    <label>Select Movie:</label><br>
-    <select name="movie_id" required>
-        <option value="">Choose a movie</option>
-        {% for movie in movies %}
-            <option value="{{ movie.id }}">
-                {{ movie.title }} ({{ movie.release_year }})
-            </option>
-        {% endfor %}
-    </select>
-    <br><br>
-
-    <label>Maximum Members:</label><br>
-    <input type="number" name="max_members" min="2" max="20" value="5" required>
-    <br><br>
-
-    <label>Scheduled Date and Time (India Standard Time, UTC+05:30):
-        <input type="datetime-local" name="scheduled_at" required>
-    </label>
-    <br><br>
-
-    <button type="submit">Create Watch Party</button>
-</form>
-
-<hr>
-
-<h2>Join Watch Party</h2>
-
-<form method="POST" action="{{ url_for('social.join_party') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label>Enter Room Code:</label><br>
-    <input type="text" name="room_code" minlength="12" maxlength="12"
-           pattern="[0-9A-Fa-f]{12}" placeholder="Enter 12-character code" required>
-    <br><br>
-
-    <button type="submit">Join Watch Party</button>
-</form>
-
-<hr>
-
-<h2>Streaming Subscription Management</h2>
-
-<h3>Add Streaming Subscription</h3>
-
-<form method="POST" action="{{ url_for('social.subscribe') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label>Select Streaming Platform:</label><br>
-
-    <select name="platform_id" required>
-        <option value="">Choose a platform</option>
-        {% for platform in platforms %}
-            <option value="{{ platform.id }}">
-                {{ platform.name }}
-            </option>
-        {% endfor %}
-    </select>
-
-    <br><br>
-    <button type="submit">Add Subscription</button>
-</form>
-
-<h3>My Subscriptions</h3>
-
-{% if subscriptions %}
-    <ul>
-        {% for subscription in subscriptions %}
-            <li>
-                <strong>{{ subscription.platform_name }}</strong>
-
-                <form method="POST"
-                      action="{{ url_for('social.unsubscribe', platform_id=subscription.platform_id) }}"
-                      style="display:inline;">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit">Remove Subscription</button>
-                </form>
-            </li>
-        {% endfor %}
-    </ul>
-{% else %}
-    <p>You have not added any subscriptions yet.</p>
-{% endif %}
-
-<hr>
-
-<h2>Available Movies</h2>
-
-{% if movies %}
-    <ul>
-        {% for movie in movies %}
-            <li>
-                {{ movie.title }}
-                {% if movie.release_year %}
-                    ({{ movie.release_year }})
-                {% endif %}
-            </li>
-        {% endfor %}
-    </ul>
-{% else %}
-    <p>No movies available.</p>
-{% endif %}
-
-<h2>Streaming Platforms</h2>
-
-{% if platforms %}
-    <ul>
-        {% for platform in platforms %}
-            <li>{{ platform.name }}</li>
-        {% endfor %}
-    </ul>
-{% else %}
-    <p>No streaming platforms available.</p>
-{% endif %}
-
-<h2>My Watch Parties</h2>
-
-{% if parties %}
-    <ul>
+<section class="club-section">
+    <h2>My watch parties</h2>
+    {% if parties %}
+    <ul class="social-party-list">
         {% for party in parties %}
-            <li>
-                <strong>{{ party.title }}</strong><br>
-                Movie: {{ party.movie_title }}<br>
+        <li class="club-panel social-party">
+            {{ poster(party.poster_url) }}
+            <div>
+                <div class="social-party-heading">
+                    <div><h3>{{ party.title }}</h3><p class="club-muted">{{ party.movie_title }}</p></div>
+                    <span class="club-tag{% if party.status == 'scheduled' %} club-tag-green{% endif %}">{{ party.status | capitalize }}</span>
+                </div>
+                <dl class="club-facts">
+                    <div><dt>Members</dt><dd>{{ party.member_count }} / {{ party.max_members }}</dd></div>
+                    <div><dt>Scheduled time</dt><dd><time datetime="{{ party.local_start }}">{{ party.local_start[:16] | replace('T', ' ') }} IST</time></dd></div>
+                </dl>
                 {% if party.can_manage and not party.has_started %}
-                    Room Code: {{ party.room_code }}<br>
+                <p class="social-room"><span>Private room code</span><code>{{ party.room_code }}</code></p>
                 {% endif %}
-                Members: {{ party.member_count }}/{{ party.max_members }}<br>
-                Scheduled At: <time datetime="{{ party.local_start }}">{{ party.local_start[:16] | replace('T', ' ') }} IST (UTC+05:30)</time><br>
-                Status: {{ party.status | capitalize }}
-
                 {% if party.can_manage %}
-                    <h4>Reschedule Party</h4>
-                    <form method="POST" action="{{ url_for('social.reschedule_party', party_id=party.id) }}">
+                <details class="social-host">
+                    <summary>Host controls</summary>
+                    <form class="club-form" method="post" action="{{ url_for('social.reschedule_party', party_id=party.id) }}">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <label>New Date and Time (India Standard Time, UTC+05:30):
-                            <input type="datetime-local" name="scheduled_at" required>
-                        </label>
-                        <button type="submit">Reschedule</button>
+                        <label>New start time · IST (UTC+05:30)<input type="datetime-local" name="scheduled_at" required></label>
+                        <button type="submit" class="club-button club-button-outline">Reschedule</button>
                     </form>
-
-                    <form method="POST" action="{{ url_for('social.cancel_party', party_id=party.id) }}">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit">Cancel Watch Party</button>
-                    </form>
-                    {% if party.has_started %}
-                        <form method="POST" action="{{ url_for('social.complete_party', party_id=party.id) }}">
+                    <div class="club-actions">
+                        <form method="post" action="{{ url_for('social.cancel_party', party_id=party.id) }}">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <button type="submit">Complete Watch Party</button>
+                            <button type="submit" class="club-button club-button-outline">Cancel watch party</button>
                         </form>
-                    {% endif %}
+                        {% if party.has_started %}
+                        <form method="post" action="{{ url_for('social.complete_party', party_id=party.id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit">Complete watch party</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </details>
                 {% endif %}
-            </li>
+            </div>
+        </li>
         {% endfor %}
     </ul>
-{% else %}
-    <p>You have not created or joined a watch party yet.</p>
-{% endif %}
+    {% else %}
+    <p class="club-panel">You have not created or joined a watch party yet.</p>
+    {% endif %}
+</section>
 
+<section class="club-section">
+    <h2>Streaming subscriptions</h2>
+    <div class="social-tools">
+        <div class="club-panel">
+            <h3>Available platforms</h3>
+            {% if platforms %}
+            <form class="club-form" method="post" action="{{ url_for('social.subscribe') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label>Streaming platform<select name="platform_id" required>
+                    <option value="">Choose a platform</option>
+                    {% for platform in platforms %}<option value="{{ platform.id }}">{{ platform.name }}</option>{% endfor %}
+                </select></label>
+                <button type="submit">Add subscription</button>
+            </form>
+            {% else %}<p>No streaming platforms are available yet.</p>{% endif %}
+        </div>
+        <div class="club-panel">
+            <h3>My subscriptions</h3>
+            {% if subscriptions %}
+            <ul class="club-list">
+                {% for subscription in subscriptions %}
+                <li class="club-list-row">
+                    <strong>{{ subscription.platform_name }}</strong>
+                    <form method="post" action="{{ url_for('social.unsubscribe', platform_id=subscription.platform_id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="club-button club-button-outline club-button-small" aria-label="Remove {{ subscription.platform_name }} subscription">Remove</button>
+                    </form>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}<p>You have not added any subscriptions yet.</p>{% endif %}
+        </div>
+    </div>
+</section>
 {% endblock %}

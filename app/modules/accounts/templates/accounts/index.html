@@ -1,8 +1,22 @@
 {% extends "base.html" %}
-
-{% block title %}Accounts and profiles | Couch Potato{% endblock %}
-
+{% block title %}Accounts and profiles | couchpotato.{% endblock %}
 {% block content %}
-<h1>Accounts and profiles</h1>
-<p>This module is under development.</p>
+<section class="club-panel account-welcome">
+    <p class="club-kicker">Accounts and profiles</p>
+    {% if g.user %}
+    <h1>Your seat is saved.</h1>
+    <p>Update your profile or choose favourite genres to shape your recommendations.</p>
+    <div class="club-actions">
+        <a class="club-button" href="{{ url_for('accounts.profile') }}">Open your profile</a>
+        <a class="club-button club-button-outline" href="{{ url_for('activity.index') }}">My Activity</a>
+    </div>
+    {% else %}
+    <h1>Make movie night <em>yours.</em></h1>
+    <p>Join the club to build a watchlist, get personal recommendations, and host private watch parties.</p>
+    <div class="club-actions">
+        <a class="club-button" href="{{ url_for('accounts.register') }}">Create an account</a>
+        <a class="club-button club-button-outline" href="{{ url_for('accounts.login') }}">Sign in</a>
+    </div>
+    {% endif %}
+</section>
 {% endblock %}

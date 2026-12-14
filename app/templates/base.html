@@ -3,31 +3,73 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{% block title %}Couch Potato{% endblock %}</title>
+    <meta name="theme-color" content="#101418">
+    <title>{% block title %}couchpotato. | Watch. Track. Connect.{% endblock %}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/sofa-play.svg') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/common.css') }}">
+    <script src="{{ url_for('static', filename='js/movie-artwork.js') }}" defer></script>
 </head>
-<body>
-    <header class="site-header">
-        <a href="{{ url_for('home') }}">Couch Potato</a>
-        <nav aria-label="Account">
-            {% if g.user %}
-                <span style="color: white">{{ g.user["display_name"] }}</span>
-                <a href="{{ url_for('accounts.profile') }}">Profile</a>
-                <form method="post" action="{{ url_for('accounts.logout') }}">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit">Sign out</button>
-                </form>
-            {% else %}
-                <a href="{{ url_for('accounts.login') }}">Sign in</a>
-                <a href="{{ url_for('accounts.register') }}">Register</a>
-            {% endif %}
-        </nav>
+<body class="club-shell">
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="club-header">
+        <div class="club-header-inner">
+            <a class="club-brand" href="{{ url_for('home') }}" aria-label="couchpotato. home">
+                <img class="club-brand-mark" src="{{ url_for('static', filename='images/sofa-play.svg') }}" width="38" height="38" alt="">
+                <span>couchpotato<span class="brand-period">.</span></span>
+            </a>
+            <nav class="club-nav" aria-label="Main navigation">
+                <a href="{{ url_for('home') }}"{% if request.endpoint == 'home' %} aria-current="page"{% endif %}>Home</a>
+                <a href="{{ url_for('catalogue.index') }}"{% if request.blueprint == 'catalogue' %} aria-current="{{ 'page' if request.endpoint == 'catalogue.index' else 'location' }}"{% endif %}>Catalogue</a>
+                <a href="{{ url_for('activity.index') }}"{% if request.blueprint == 'activity' %} aria-current="{{ 'page' if request.endpoint == 'activity.index' else 'location' }}"{% endif %}>Activity</a>
+                <a href="{{ url_for('social.index') }}"{% if request.endpoint == 'social.index' %} aria-current="page"{% endif %}>Watch Parties</a>
+            </nav>
+            <nav class="club-account" aria-label="Account">
+                {% if g.user %}
+                    <a class="club-account-name" href="{{ url_for('accounts.profile') }}"{% if request.endpoint == 'accounts.profile' %} aria-current="page"{% endif %} title="Profile">{{ g.user["display_name"] }}</a>
+                    <form method="post" action="{{ url_for('accounts.logout') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button class="club-button club-button-small club-button-outline" type="submit">Sign out</button>
+                    </form>
+                {% else %}
+                    <a href="{{ url_for('accounts.login') }}"{% if request.endpoint == 'accounts.login' %} aria-current="page"{% endif %}>Sign in</a>
+                    <a class="club-button club-button-small club-button-outline" href="{{ url_for('accounts.register') }}"{% if request.endpoint == 'accounts.register' %} aria-current="page"{% endif %}>Join the club</a>
+                {% endif %}
+            </nav>
+        </div>
     </header>
-    <main>
-        {% for message in get_flashed_messages() %}
-            <p role="status">{{ message }}</p>
-        {% endfor %}
+    <main id="main-content" class="club-main{% block main_class %}{% endblock %}" tabindex="-1">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="club-notices">
+                    {% for category, message in messages %}
+                        <p class="club-notice{% if category == 'error' %} club-notice-error{% endif %}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
         {% block content %}{% endblock %}
     </main>
+    <footer class="club-footer">
+        <div class="club-footer-inner">
+            <div>
+                <a class="club-brand club-footer-brand" href="{{ url_for('home') }}">couchpotato<span class="brand-period">.</span></a>
+                <p>Watch. Track. Connect.</p>
+            </div>
+            <nav aria-label="Explore the club">
+                <a href="{{ url_for('activity.recommendations') }}">Recommendations</a>
+                <a href="{{ url_for('activity.statistics') }}">Statistics</a>
+                <a href="{{ url_for('accounts.index') }}">Accounts and profiles</a>
+            </nav>
+            <section class="club-credits" aria-labelledby="club-credits-heading">
+                <h2 id="club-credits-heading">Credits</h2>
+                <div class="club-credits-detail">
+                    <a class="club-credits-logo" href="https://www.themoviedb.org">
+                        <img src="{{ url_for('static', filename='images/tmdb-logo.svg') }}" alt="The Movie Database" width="84">
+                    </a>
+                    <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+                </div>
+            </section>
+        </div>
+    </footer>
 </body>
 </html>

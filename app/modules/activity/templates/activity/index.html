@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components/movie_artwork.html" import poster %}
 
 {% block title %}Watchlist and viewing activity | Couch Potato{% endblock %}
 
@@ -6,8 +7,8 @@
 <link rel="stylesheet" href="{{ url_for('activity.static', filename='activity.css') }}">
 <div class="activity-page">
     <header class="page-heading">
-        <p class="eyebrow">Your cozy corner of cinema</p>
-        <h1>My Activity <span aria-hidden="true">🍿</span></h1>
+        <p class="eyebrow">Your watchlist</p>
+        <h1>My Activity</h1>
         <p>Keep track of what you’re watching and what you thought of it.</p>
     </header>
 
@@ -16,16 +17,6 @@
         <a href="{{ url_for('activity.recommendations') }}">Recommendations</a>
         <a href="{{ url_for('activity.statistics') }}">Viewing Stats</a>
     </nav>
-
-    {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-            <ul class="flash-messages" aria-live="polite">
-                {% for category, message in messages %}
-                    <li class="message message-{{ category }}">{{ message }}</li>
-                {% endfor %}
-            </ul>
-        {% endif %}
-    {% endwith %}
 
     <section class="activity-panel add-movie-panel" aria-labelledby="add-to-watchlist-heading">
         <div>
@@ -52,6 +43,7 @@
 
     {% macro movie_card(movie) %}
         <li class="movie-card">
+            <div class="watchlist-art">{{ poster(movie.poster_url) }}</div>
             <div class="movie-card-heading">
                 <div>
                     <h3 class="movie-title">{{ movie.title }}</h3>
@@ -83,7 +75,8 @@
                           value="{{ movie.minutes_watched }}"
                           aria-label="Viewing progress for {{ movie.title }}"></progress>
             </div>
-            <div class="progress-tools">
+            <details class="progress-tools">
+                <summary>Update progress</summary>
                 <form class="progress-form" method="post"
                       action="{{ url_for('activity.update_progress', movie_id=movie.id) }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -119,7 +112,7 @@
                                 name="minutes_watched" value="0">Reset</button>
                     </form>
                 </div>
-            </div>
+            </details>
 
             <section class="review-panel" aria-label="Review for {{ movie.title }}">
                 {% if movie.minutes_watched > 0 %}
@@ -127,16 +120,18 @@
                     <form class="review-form" method="post"
                           action="{{ url_for('activity.save_review', movie_id=movie.id) }}">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <label for="rating-{{ movie.id }}">Your rating</label>
-                        <select id="rating-{{ movie.id }}" name="rating" required>
-                            <option value="">Choose a rating</option>
+                        <fieldset class="activity-rating">
+                            <legend>Your rating</legend>
+                            <div class="activity-stars">
                             {% for rating_value in range(1, 6) %}
-                                <option value="{{ rating_value }}"
-                                        {% if movie.rating == rating_value %}selected{% endif %}>
-                                    {{ rating_value }} / 5
-                                </option>
+                                <label>
+                                    <input type="radio" name="rating" value="{{ rating_value }}"
+                                           aria-label="{{ rating_value }} out of 5 stars" required{% if movie.rating == rating_value %} checked{% endif %}>
+                                    <span aria-hidden="true">★</span>
+                                </label>
                             {% endfor %}
-                        </select>
+                            </div>
+                        </fieldset>
                         <label for="review-text-{{ movie.id }}">Review</label>
                         <textarea id="review-text-{{ movie.id }}"
                                   name="review_text"
@@ -188,7 +183,6 @@
         </ul>
         {% if not in_progress_movies.has_movies %}
             <div class="empty-state">
-                <span class="empty-state-icon" aria-hidden="true">🎬</span>
                 <h3>Your watchlist is a blank slate!</h3>
                 <p>Add a movie above and your next cozy watch will be ready when you are.</p>
             </div>
@@ -215,7 +209,6 @@
         </ul>
         {% if not completed_movies.has_movies %}
             <div class="empty-state">
-                <span class="empty-state-icon" aria-hidden="true">🍿</span>
                 <h3>No endings just yet</h3>
                 <p>Finish a movie and it’ll be waiting for you here.</p>
             </div>

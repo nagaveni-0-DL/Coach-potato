@@ -127,21 +127,59 @@ From a protected Activity route, import `get_favourite_genre_ids` from `app.modu
 
 ## Database setup
 
-The schema targets MySQL Community Server 8.4.13. The Flask placeholder pages can run before the schema is imported.
+The schema targets MySQL Community Server 8.4.13. Install the schema and its stored procedures before using the database-backed pages.
 
-1. In MySQL Workbench, connect using an administrative database account with schema creation permissions. Create the `couch_potato` schema if needed, using `utf8mb4`. Confirm that the intended schema is empty, select it as the default schema, and ensure the session has foreign-key checks enabled.
-2. Open and run each SQL file in order. Stop at the first error and check which tables were created before continuing. The scripts use plain `CREATE TABLE`, so an existing table raises an error. MySQL commits table creation independently, so earlier tables can remain after an import error. For another verification run, select a fresh scratch schema.
+### Fresh installation
 
-   1. `sql/01_accounts.sql` creates `users`.
-   2. `sql/02_catalogue.sql` creates `movies`, `genres`, `movie_genres`, and `user_genres`.
-   3. `sql/03_social.sql` creates `platforms`, `movie_platforms`, `subscriptions`, `watch_parties`, and `party_members`.
-   4. `sql/04_activity.sql` creates `watchlist`, `watch_history`, and `reviews`.
+In MySQL Workbench, connect as a local database administrator. Create an empty schema with `utf8mb4`, select it as the default, verify it with `SELECT DATABASE();`, and keep foreign-key checks enabled. Use `couch_potato` for normal use or `couch_potato_test` for a disposable test installation. Install each schema separately.
 
-3. Refresh the schema in Workbench and confirm it contains all 13 tables. Flask uses `DB_NAME=couch_potato` and `DB_USER=couch_app`. The application account has `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on the project schema. Keep administrative credentials separate from Flask configuration.
+Run **SQL 01–06 in order, followed by 08**:
+
+1. `sql/01_accounts.sql`
+2. `sql/02_catalogue.sql`
+3. `sql/03_social.sql`
+4. `sql/04_activity.sql`
+5. `sql/05_seed_data.sql`
+6. `sql/06_dbms_enhancements.sql` using the [DBMS installation checks](#install-the-dbms-enhancement)
+7. `sql/08_movie_posters.sql` using the [poster import instructions](#load-posters-for-the-40-seeded-films)
+
+`sql/07_faculty_demo.sql` is a separate demonstration script. It selects `couch_potato_test` and runs sample writes and transaction examples there. Run it separately after the test installation is complete.
+
+Scripts 01–04 create 13 base tables. After 06, expect 14 base tables, one view, three triggers, and two stored procedures. Stop at the first error and inspect what completed before resuming. MySQL commits successful DDL independently, so rerunning the full sequence can encounter objects that already exist.
+
+### Upgrade an existing database
+
+Keep existing tables and data. Skip scripts 01–04 on an initialized schema. Use 05 only if the seed movies or links still need to be loaded. If all DBMS enhancement objects are absent, apply 06 after its preflight. If only some are present, follow the [partial installation recovery instructions](#install-the-dbms-enhancement) and apply only the missing definitions. Run 08 only if the poster mappings still need loading. The two current project databases already have the DBMS enhancements and all 40 poster mappings, so skip both imports on those instances.
+
+### Create the local Flask database account
+
+In a private local MySQL session, connect as an administrator authorized to create users and grant privileges. Run the account creation once per MySQL server:
+
+```sql
+CREATE USER 'couch_app'@'localhost' IDENTIFIED BY RANDOM PASSWORD;
+SELECT @@GLOBAL.partial_revokes;
+```
+
+MySQL displays the generated password to the administrator. Save it as `DB_PASSWORD` in your private `.env` and set `DB_USER=couch_app`. Keep the generated value out of shared terminals, screenshots, SQL files, and Git. If the account already exists, use its existing password and grant only missing privileges.
+
+For MySQL's default `partial_revokes=OFF`, run only the grants for schemas you intend this account to use. The backslashes make the underscores literal in database-level grants. If your server already has `partial_revokes=ON`, omit the backslashes.
+
+```sql
+GRANT SELECT, INSERT, UPDATE, DELETE ON `couch\_potato`.* TO 'couch_app'@'localhost';
+GRANT SELECT, INSERT, UPDATE, DELETE ON `couch\_potato\_test`.* TO 'couch_app'@'localhost';
+```
+
+After installing script 06, grant `EXECUTE` on both Activity procedures in the same schema, using the commands in the [DBMS installation section](#install-the-dbms-enhancement). Keep schema creation, routine creation, and trigger privileges on the installer account. Confirm the MySQL account matched over TCP before starting Flask:
+
+```powershell
+mysql.exe --host=127.0.0.1 --port=3306 --user=couch_app --password --database=couch_potato --execute="SELECT DATABASE(), CURRENT_USER(); SHOW GRANTS;"
+```
+
+Use `--database=couch_potato_test` for the test schema. Match the account and host in the grants to the account your local connection uses.
 
 ### Load the shared development data
 
-Each teammate can use their own local MySQL instance and an empty schema. Create the local schema and run `01_accounts.sql` through `04_activity.sql` as described above. If those four scripts are already imported, start with the seed file. Set your private local `DB_NAME` to the schema you want Flask to use and connect as `couch_app` with CRUD access to that schema. A separate schema such as `couch_potato_test` can be used to check the import first.
+On a fresh installation, load the seed after scripts 01–04. On an existing installation, load it only if you need the shared development catalog. Confirm the selected schema is the intended target before importing.
 
 1. In Workbench, select the intended schema as the default. With foreign-key checks enabled, open `sql/05_seed_data.sql` and execute the entire file in the same connection. Use an account with permission to select and insert catalogue data, such as `couch_app` if it has access to that schema.
 2. Use a client configured to stop on the first error. If an import stops with the transaction still open, roll it back in that connection before retrying. Run one seed import at a time and avoid catalogue edits during the import.
@@ -151,11 +189,127 @@ The seed includes eight movies each from Hollywood, Bollywood, Kannada, Tamil, a
 
 Sequential reruns look up genres and platforms by name and movies by title and release year. They insert missing rows and links while preserving existing metadata, watch URLs, and user data. If more than one existing movie matches a seed title and year, the script skips links for that pair. The seed creates no accounts or activity records.
 
+### Load posters for the 40 seeded films
+
+Run `sql/08_movie_posters.sql` after the seed movies exist. It only fills missing `movies.tmdb_id` and `movies.poster_url` values where the exact title and year identify one movie and existing values agree with the TMDB mapping. A missing seed row, duplicate title/year, conflicting TMDB ID, or different existing poster is reported and left for review. Existing movie details and all other tables are preserved. Run one import at a time with Catalogue writes paused.
+
+From the repository root in PowerShell, select the intended schema explicitly and verify it first. These examples use the local MySQL client and the test schema. Use the appropriate local account with `SELECT` and `UPDATE` privileges on `movies`. The client prompts for its password.
+
+```powershell
+$schema = 'couch_potato_test'
+mysql.exe --host=127.0.0.1 --port=3306 --user=couch_app --password "--database=$schema" --execute="SELECT DATABASE();"
+```
+
+Only after the result matches the intended schema, run:
+
+```powershell
+cmd.exe /d /c "mysql.exe --host=127.0.0.1 --port=3306 --user=couch_app --password --database=$schema < sql\08_movie_posters.sql"
+if ($LASTEXITCODE -ne 0) { throw 'Poster import failed.' }
+```
+
+The import prints the changed row count and a status for each of the 40 seed entries. An unmodified seeded database should report 40 verified mappings, and a second import should report zero updates. Review any other status before making a manual correction. To populate the normal schema separately, use `$schema = 'couch_potato'` and repeat the same target check. The import needs no TMDB token and does not rerun the DBMS enhancement migration.
+
+The mapping records each film's original language, its TMDB ID, the selected poster's language tag, and its verified TMDB CDN URL. The source for an entry is `https://www.themoviedb.org/movie/<tmdb_id>`. The app's Credits section displays the approved TMDB logo and required notice. To refresh a mapping, use a TMDB developer Read Access Token in the private `.env` under `TMDB_READ_ACCESS_TOKEN`. Load it with `python-dotenv` for authenticated metadata requests, check the title, year, original language, and available poster variants, then verify the resulting HTTPS image before editing the import. Keep the token out of SQL, browser code, logs, and Git.
+
+The app uses one 2:3 poster component across Catalogue, Movie Details, Watchlist, Recommendations, and Social. The hosted posters require internet access. Keep downloaded film artwork out of shared submissions unless separate permissions allow it. The original local artwork appears when a poster is missing or fails to load. See [TMDB's official API and attribution guidance](https://developer.themoviedb.org/docs/faq) and [image URL documentation](https://developer.themoviedb.org/docs/image-basics).
+
+### Choose the database for Flask
+
+Use `couch_potato` for the normal application and `couch_potato_test` for the faculty SQL demonstration, regression tests, and disposable accounts. Confirm that your local app account can connect to the chosen schema and execute both Activity procedures.
+
+Open PowerShell from the repository root with the project virtual environment activated. Set one database name, leave your credentials in your private `.env`, and start a single Flask process.
+
+```powershell
+$env:DB_NAME = "couch_potato"
+# For the test database, use $env:DB_NAME = "couch_potato_test" instead.
+$env:SESSION_COOKIE_SECURE = "false"  # Local HTTP only.
+python -m flask --app app run --port 5001
+```
+
+With Flask stopped, use the matching `--database=couch_potato` or `--database=couch_potato_test` option in the MySQL client and check `SELECT DATABASE();` before running SQL. Sign in after starting Flask and open Statistics and Recommendations to confirm the procedures are available.
+
+### Install the DBMS enhancement
+
+Run script 06 after 01–05 on a fresh installation, or on an initialized schema where the enhancement objects are absent. The enhancement adds one audit table, one reporting view, three triggers, and two procedures. It contains no data backfill. The migration has no `USE` statement and requires you to select the target schema explicitly.
+
+1. Stop local app writes during installation. In a fresh local MySQL session with an authorized installer account, run the preflight below. Proceed only if the selected schema is the intended `couch_potato` or `couch_potato_test`, foreign-key checks are enabled, strict SQL mode is active, and the progress query returns no rows. Investigate any existing violations using Catalogue's runtime correction workflow before installing the triggers. Take a backup if the schema has data you want to retain.
+
+   ```sql
+   SELECT DATABASE(), CURRENT_USER(), @@session.foreign_key_checks, @@session.sql_mode;
+   SELECT history.user_id, history.movie_id, history.minutes_watched, movie.runtime_minutes
+   FROM watch_history AS history
+   JOIN movies AS movie ON movie.id = history.movie_id
+   WHERE history.minutes_watched > movie.runtime_minutes;
+   ```
+
+2. Check the object inventory below before a first install. If it already contains any of the enhancement objects, follow the recovery instructions instead of running the entire file.
+3. From the repository root in PowerShell, use the MySQL 8.4 command-line client. This example uses an authorized local `root` installer and prompts interactively for its password. Use your local installer account if it differs and substitute the full path to `mysql.exe` if it is absent from PATH. Keep the batch client's default stop-on-error behavior.
+
+   ```powershell
+   # Set this to the schema verified above, where the enhancement objects are absent.
+   $schema = 'couch_potato_test'  # Use 'couch_potato' for the normal application.
+   cmd.exe /d /c "mysql.exe --host=127.0.0.1 --port=3306 --user=root --password --database=$schema < sql\06_dbms_enhancements.sql"
+   if ($LASTEXITCODE -ne 0) { throw 'Migration stopped. Inspect the object inventory before retrying.' }
+   ```
+
+4. Verify the installed objects in the selected local schema. Expect one added base table and one view, three triggers, and two procedures. Use `SHOW CREATE TABLE`, `SHOW CREATE VIEW`, `SHOW CREATE TRIGGER`, and `SHOW CREATE PROCEDURE` to compare any questionable definitions with the migration.
+
+   ```sql
+   SELECT DATABASE();
+   SELECT TABLE_NAME, TABLE_TYPE
+   FROM information_schema.TABLES
+   WHERE TABLE_SCHEMA = DATABASE()
+     AND TABLE_NAME IN ('watch_party_status_audit', 'catalogue_movie_report');
+   SELECT TRIGGER_NAME, ACTION_TIMING, EVENT_MANIPULATION, EVENT_OBJECT_TABLE
+   FROM information_schema.TRIGGERS
+   WHERE TRIGGER_SCHEMA = DATABASE()
+     AND TRIGGER_NAME IN ('watch_history_validate_insert', 'watch_history_validate_update',
+                          'watch_parties_audit_status_update');
+   SELECT ROUTINE_NAME, ROUTINE_TYPE, SECURITY_TYPE, SQL_DATA_ACCESS
+   FROM information_schema.ROUTINES
+   WHERE ROUTINE_SCHEMA = DATABASE()
+     AND ROUTINE_NAME IN ('get_personal_viewing_statistics', 'get_personal_movie_recommendations');
+   ```
+
+5. Grant the application account `EXECUTE` on the two routines in the chosen schema. Retain its existing table access for the invoker-security reads. Verify the account identity using `SELECT CURRENT_USER()` when signed in as that MySQL account, then issue the grants as an authorized grantor. The example assumes the matched account is `'couch_app'@'localhost'`. For a fresh normal installation, use `couch_potato` in both procedure names below.
+
+   ```sql
+   GRANT EXECUTE ON PROCEDURE couch_potato_test.get_personal_viewing_statistics TO 'couch_app'@'localhost';
+   GRANT EXECUTE ON PROCEDURE couch_potato_test.get_personal_movie_recommendations TO 'couch_app'@'localhost';
+   ```
+
+6. Start Flask with `DB_NAME` set to the same schema. Sign in and open Activity's Statistics and Recommendations pages. Both pages call the installed procedures using the signed-in user's ID. Backend database access is shared, so these routines should be invoked through authenticated app routes. SQL users granted direct `EXECUTE` can pass other user IDs and should be trusted for that access.
+
+**Privileges.** The installer needs `CREATE` and `REFERENCES` for the audit table and its foreign key, `CREATE VIEW` and access to the view's referenced columns, `CREATE ROUTINE`, and `TRIGGER` on the subject tables. Triggers run as their definer. Keep that account valid with `TRIGGER`, the required reads of trigger and movie columns, and `INSERT` on the audit table. An authorized administrator may be needed if binary logging restricts trigger creation. This project does not change global MySQL settings. For separate reporting access, grant `SELECT` on the invoker-security view and its underlying tables as appropriate. Keep installer credentials out of Flask.
+
+**Partial installation recovery.** MySQL commits each successful DDL statement independently. Keep the app stopped, read the first error, then inspect the inventory and compare each present object's definition. Correct the cause and execute only the missing definitions in migration order, including the matching `DELIMITER` directives for compound statements. Preserve the audit table and its records. If an existing definition differs, prepare a targeted repair after reviewing dependencies and taking a backup. After recovery, rerun the inventory and application checks. If the upgrade must be backed out, restore the matching application code before removing its procedure dependencies. Handle any audit data separately.
+
+**Runtime correction contract.** Progress triggers validate writes to `watch_history`. They do not fire on a direct runtime update to `movies`. Use Catalogue's runtime correction action. If performing equivalent maintenance in SQL, start a transaction, lock the movie by primary key with `SELECT ... FOR UPDATE`, update its runtime, and clamp only history rows above that runtime before committing. Roll back on any failure. Every progress writer must lock the movie before touching history. A history-first writer can deadlock with runtime correction even though the trigger performs a locking read. Leave inactive progress, zero-minute resets, and the existing host and membership rules in place. No historical timestamps or schedules are migrated.
+
+### Faculty demonstration
+
+Run the read and disposable-transaction examples separately from installation. The script demonstrates INSERT, UPDATE, DELETE, COMMIT and ROLLBACK, two JOIN queries, a correlated genre lookup, an above-average rating subquery, aggregates, GROUP BY, HAVING, and EXPLAIN. It leaves no committed fixture rows. Empty review data can produce no above-average results. Add ratings through disposable test users if you want that query to return rows.
+
+```powershell
+cmd.exe /d /c 'mysql.exe --host=127.0.0.1 --port=3306 --user=root --password --database=couch_potato_test < sql\07_faculty_demo.sql'
+```
+
+1. Confirm the rollback and commit examples both finish with zero fixture rows, and the DELETE reports one affected row. Compare the EXPLAIN candidate and chosen keys for the active listing, genre membership, and history lookup. A small fixture set can make a scan cheaper.
+2. Use two disposable accounts with different favourite genres and viewing histories. Open Statistics and Recommendations for each in Flask. In the test SQL session, set `@demo_user_id` to one disposable user's numeric ID and run the calls below. Compare the results with the pages and repeat for the other account. Include a user with no history or favourite genres, and confirm inactive movies are excluded from recommendations.
+
+   ```sql
+   CALL get_personal_viewing_statistics(@demo_user_id);
+   CALL get_personal_movie_recommendations(@demo_user_id);
+   ```
+
+3. With disposable accounts and titles, save zero minutes and the exact runtime in Activity. Check the `BEFORE INSERT` and `BEFORE UPDATE` triggers separately using an over-runtime SQL write inside a transaction. Lock the movie first and explicitly roll back after each expected `SQLSTATE 45000` error. Correct a runtime through Catalogue and verify only above-limit progress is clamped. Repeat with two connections, one holding the movie lock and one submitting progress, to verify the waiting writer uses the committed runtime. Test a deliberately rolled-back correction and verify both runtime and progress are restored.
+4. Create disposable parties through Social. Verify a reschedule produces no audit row, a committed cancellation or completion produces one entry, and an unauthorized change produces none. In a separate SQL transaction on a disposable party, update its status and inspect the audit row, then roll back and verify both state and audit from a fresh connection. Read the audit with `SELECT old_status, new_status, changed_at_utc FROM watch_party_status_audit WHERE party_id = @demo_party_id ORDER BY changed_at_utc, id`. If cleaning up, delete only the disposable party's audit rows before deleting that party, since the audit foreign key restricts deletion.
+
 ### Table ownership
 
 - **Accounts** owns `users` and `user_genres`. The catalogue script creates `user_genres` after both `users` and `genres` exist.
 - **Catalogue** owns `movies`, `genres`, and `movie_genres`.
-- **Social** owns `platforms`, `movie_platforms`, `subscriptions`, `watch_parties`, and `party_members`.
+- **Social** owns `platforms`, `movie_platforms`, `subscriptions`, `watch_parties`, `party_members`, and the `watch_party_status_audit` table installed by the enhancement.
 - **Activity** owns `watchlist`, `watch_history`, and `reviews`.
 
 ### Rules enforced by MySQL
